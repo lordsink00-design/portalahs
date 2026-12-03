@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Jadwal &amp; Pengawas Ujian — Portal TU</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f2f5; min-height: 100vh; display: flex; }
+  .sidebar { width: 230px; background: #0f3057; color: #cfd8e3; display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; left: 0; }
+  .sidebar-header { padding: 20px 16px 16px; text-align: center; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .sidebar-logo { width: 54px; height: 54px; border-radius: 50%; background: rgba(255,255,255,.1); margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; font-size: 24px; }
+  .sidebar-school { font-size: 13px; font-weight: 700; color: #fff; line-height: 1.35; }
+  .sidebar-school span { display: block; font-size: 10.5px; font-weight: 400; color: #9fb3c8; margin-top: 3px; }
+  .user-info { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,.1); }
+  .avatar { width: 34px; height: 34px; border-radius: 50%; background: #1d4e89; color: #fff; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; }
+  .user-name { font-size: 12.5px; font-weight: 700; color: #fff; }
+  .user-role { font-size: 10px; color: #9fb3c8; letter-spacing: .4px; }
+  .nav { flex: 1; overflow-y: auto; padding: 12px 0; }
+  .nav-section-label { font-size: 10px; color: rgba(255,255,255,.4); padding: 8px 18px 4px; letter-spacing: .06em; text-transform: uppercase; }
+  .sidebar-footer { padding: 14px 18px; border-top: 1px solid rgba(255,255,255,.12); }
+  .btn-logout { width: 100%; padding: 9px; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.2); border-radius: 8px; color: rgba(255,255,255,.8); font-size: 12px; cursor: pointer; }
+  .nav-parent { display: flex; align-items: center; gap: 10px; padding: 9px 18px; cursor: pointer; font-size: 13px; color: rgba(255,255,255,.7); border-left: 3px solid transparent; }
+  .nav-parent:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .nav-parent.open { color: #fff; font-weight: 600; }
+  .nav-parent > svg { width: 16px; height: 16px; flex-shrink: 0; opacity: .8; }
+  .nav-chevron { margin-left: auto; width: 13px !important; height: 13px !important; transition: transform .25s; }
+  .nav-parent.open .nav-chevron { transform: rotate(90deg); }
+  .nav-submenu { overflow: hidden; max-height: 0; transition: max-height .28s; background: rgba(0,0,0,.16); }
+  .nav-submenu.open { max-height: 320px; }
+  .nav-sub-item { display: flex; align-items: center; gap: 9px; padding: 8px 18px 8px 34px; font-size: 12.3px; color: rgba(255,255,255,.62); border-left: 3px solid transparent; text-decoration: none; }
+  .nav-sub-item:hover { background: rgba(255,255,255,.08); color: #fff; }
+  .nav-sub-item.active { color: #fff; font-weight: 600; background: rgba(255,255,255,.12); border-left-color: #14b8a6; }
+  .nav-sub-item > svg { width: 13px; height: 13px; flex-shrink: 0; opacity: .75; }
+
+  .main { margin-left: 230px; flex: 1; padding: 24px 28px 60px; }
+  .page-title { font-size: 20px; font-weight: 700; color: #1a1a2e; }
+  .page-sub { font-size: 12.5px; color: #777; margin-top: 3px; margin-bottom: 20px; }
+  .card { background: #fff; border-radius: 12px; box-shadow: 0 1px 3px rgba(0,0,0,.07); padding: 20px 22px; margin-bottom: 18px; }
+  .card-title { font-size: 15px; font-weight: 700; color: #1a1a2e; margin-bottom: 4px; }
+  .card-desc { font-size: 12.5px; color: #777; margin-bottom: 14px; line-height: 1.6; }
+  .filter-bar { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
+  .filter-group { display: flex; flex-direction: column; gap: 5px; }
+  .filter-group label { font-size: 11px; font-weight: 600; color: #666; }
+  .filter-group select { padding: 9px 12px; border-radius: 8px; border: 1.5px solid #e0e0e0; font-size: 13px; min-width: 175px; background: #fff; }
+  .btn-primary { background: #0d9488; color: #fff; border: none; border-radius: 10px; padding: 11px 20px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .btn-primary:disabled { background: #bbb; cursor: not-allowed; }
+  .btn-outline { background: #fff; color: #0d9488; border: 1.5px solid #0d9488; border-radius: 10px; padding: 10px 18px; font-size: 13px; font-weight: 700; cursor: pointer; }
+  .empty-note { font-size: 13px; color: #aaa; padding: 30px 0; text-align: center; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 16px; }
+  .stat { background: #fafbfc; border: 1px solid #eee; border-radius: 10px; padding: 12px 14px; text-align: center; }
+  .stat .v { font-size: 22px; font-weight: 800; }
+  .stat .l { font-size: 11px; color: #888; margin-top: 2px; }
+
+  /* Daftar hadits yang diujikan di kelas terpilih */
+
+  table.rekap { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.rekap th, table.rekap td { border: 1px solid #e3e6ea; padding: 6px 8px; }
+  table.rekap thead th { background: #f7f9fc; color: #5a6472; font-weight: 700; font-size: 10.5px; letter-spacing: .05em; }
+  table.rekap tbody tr:hover td { background: #f6fffd; }
+  .c-no { text-align: center; width: 34px; color: #7c3aed; font-weight: 700; }
+  .c-nis { text-align: center; width: 74px; }
+  .c-t { text-align: center; }
+  .c-lm { text-align: center; width: 56px; }
+  .na { font-weight: 800; color: #0d9488; }
+  .kurang { color: #e53e3e; font-weight: 700; }
+  .c-prog { text-align: center; width: 92px; }
+  .bar { background: #eee; border-radius: 6px; height: 6px; overflow: hidden; margin-top: 3px; }
+  .bar > i { display: block; height: 100%; }
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 10.5px; font-weight: 700; }
+  .p-A { background: #d1fae5; color: #065f46; }
+  .p-B { background: #e0f2fe; color: #075985; }
+  .p-C { background: #fef3c7; color: #92400e; }
+  .p-D { background: #fee2e2; color: #b91c1c; }
+  .p-x { background: #f5f5f5; color: #999; }
+
+  .print-only { display: none; }
+  @page { size: 297mm 210mm; margin: 6mm; }
+  @media print {
+    body { background: #fff; display: block; }
+    .sidebar, .no-print, .main > .page-title, .main > .page-sub, .main > .card:not(.hasil-card) { display: none !important; }
+    .main { margin-left: 0; padding: 0; }
+    .hasil-card { box-shadow: none; padding: 0; margin: 0; border-radius: 0; }
+    .print-only { display: block; }
+    /* Kop dikecilkan (±55% lebar kertas, rata tengah) agar tidak memakan
+       ruang tabel, sehingga rekap satu kelas muat dalam satu lembar. */
+    .print-only img { width: 55%; display: block; margin: 0 auto 3px; }
+    .judul-cetak { text-align: center; font-weight: 700; font-size: 11px; }
+    .sub-cetak { text-align: center; font-size: 9px; margin-bottom: 5px; }
+    table.rekap { font-size: 8px; }
+    table.rekap th, table.rekap td { padding: 1.6px 4px !important; line-height: 1.2 !important; }
+    table.rekap tr { page-break-inside: avoid; }
+    .stat .v { font-size: 13px; } .stat .l { font-size: 7.5px; }
+    .stats { gap: 6px !important; margin-bottom: 6px !important; }
+    .stat { padding: 5px 6px !important; }
+  }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+  .tab { padding:7px 13px; border-radius:20px; border:1.5px solid #e0e0e0; background:#fff; font-size:12.5px; font-weight:600; color:#666; cursor:pointer; }
+  .tab.active { background:#0d9488; border-color:#0d9488; color:#fff; }
+  .tab small { opacity:.75; font-weight:500; margin-left:4px; }
+  table.kisi { width:100%; border-collapse:collapse; font-size:12.5px; }
+  table.kisi th { text-align:left; font-size:11px; color:#666; padding:6px 8px; border-bottom:2px solid #eee; }
+  table.kisi td { padding:8px; border-bottom:1px solid #f0f0f0; vertical-align:top; }
+  table.kisi textarea, table.kisi input[type=text] { width:100%; border:1.5px solid #e0e0e0; border-radius:8px; padding:7px 9px; font-size:12.5px; font-family:inherit; }
+  table.kisi textarea { min-height:64px; resize:vertical; }
+  table.kisi tr.off td { opacity:.45; }
+  .mapel-nama { font-weight:700; color:#1a1a2e; white-space:nowrap; }
+  .hint { font-size:11.5px; color:#888; margin-top:8px; }
+  .aksi { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  #status { font-size:12px; color:#777; } #status.err { color:#c53030; } #status.ok { color:#0d9488; }
+  .grid-wrap { overflow:auto; max-height:70vh; border:1px solid #eee; border-radius:10px; }
+  table.jd { border-collapse:collapse; font-size:11.5px; min-width:100%; }
+  table.jd th { position:sticky; top:0; background:#f6f8fa; padding:7px; border:1px solid #e5e5e5; z-index:2; }
+  table.jd td { border:1px solid #eee; padding:4px; min-width:150px; vertical-align:top; }
+  table.jd td.sl { min-width:120px; background:#fafafa; font-weight:600; position:sticky; left:0; z-index:1; }
+  table.jd select, table.jd input { width:100%; font-size:11.5px; padding:4px; border:1px solid #ddd; border-radius:6px; margin-bottom:3px; }
+  td.bentrok { background:#fee2e2 !important; } td.aturan { background:#ffedd5 !important; } td.ganda { background:#fef9c3 !important; }
+  .lg span { display:inline-block; padding:2px 8px; border-radius:6px; font-size:11px; margin-right:6px; }
+  .row2 { display:flex; gap:10px; flex-wrap:wrap; align-items:flex-end; margin-top:10px; }
+  .arsip-item { display:flex; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid #f0f0f0; font-size:12.5px; }
+  .pemetaan { font-size:12px; line-height:1.7; color:#444; }
+</style>
+</head>
+<body>
+
+<div class="sidebar">
+  <div class="sidebar-header">
+    <img class="sidebar-logo" src="https://upload.wikimedia.org/wikipedia/commons/thumb/9/9f/Abu_Hurairah.svg/200px-Abu_Hurairah.svg.png" onerror="this.style.display='none'" alt="Logo" />
+    <div class="sidebar-school">SD IT Abu Hurairah<br>Sembalun<span>Lombok Timur, NTB</span></div>
+  </div>
+
+  <div class="user-info">
+    <div class="avatar" id="sidebar-avatar">—</div>
+    <div>
+      <div class="user-name" id="sidebar-nama">Memuat...</div>
+      <div class="user-role">STAFF TU · ADMINISTRASI</div>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <div class="nav-section-label">Menu Administrasi</div>
+    <div class="nav-parent" id="navp-kelola" onclick="toggleNavGrup('kelola')">
+      <svg viewBox="0 0 16 16" fill="none"><path d="M6.5 2.5h3l.4 1.7 1.6.7 1.5-.9 1.5 2.6-1.3 1.2v1.7l1.3 1.2-1.5 2.6-1.5-.9-1.6.7-.4 1.7h-3l-.4-1.7-1.6-.7-1.5.9L1 11.4l1.3-1.2V8.5L1 7.3l1.5-2.6 1.5.9 1.6-.7.4-1.7z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><circle cx="8" cy="8" r="1.9" stroke="currentColor" stroke-width="1.2"/></svg>
+      Kelola Data
+      <svg class="nav-chevron" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-submenu" id="navs-kelola">
+      <a class="nav-sub-item" href="kelola-siswa-administrasi.html">
+        <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="5" r="2.6" stroke="currentColor" stroke-width="1.4"/><path d="M2.5 14c0-3 2.5-5 5.5-5s5.5 2 5.5 5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+        Data Siswa
+      </a>
+      <a class="nav-sub-item" href="kelola-guru-administrasi.html">
+        <svg viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="10" rx="1.4" stroke="currentColor" stroke-width="1.4"/><path d="M2 6.5h12M5.5 3v10" stroke="currentColor" stroke-width="1.2"/></svg>
+        Data Guru &amp; Pegawai
+      </a>
+      <a class="nav-sub-item" href="kelola-pengumuman-administrasi.html">
+        <svg viewBox="0 0 16 16" fill="none"><path d="M2 5.5l7-3 5 2v6l-5 2-7-3v-4z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+        Pengumuman
+      </a>
+    </div>
+    <div class="nav-parent" id="navp-rekap" onclick="toggleNavGrup('rekap')">
+      <svg viewBox="0 0 16 16" fill="none"><path d="M2 13V9.5M6 13V4M10 13V7M14 13V2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      Rekap
+      <svg class="nav-chevron" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-submenu" id="navs-rekap">
+      <a class="nav-sub-item" href="rekap-absensi-administrasi.html">
+        <svg viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="12" height="12" rx="1.4" stroke="currentColor" stroke-width="1.4"/><path d="M5 6h6M5 9h6M5 12h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        Absensi Siswa
+      </a>
+      <a class="nav-sub-item" href="rekap-nilai-administrasi.html">
+        <svg viewBox="0 0 16 16" fill="none"><path d="M3 13V8M8 13V3M13 13V6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        Nilai Murni
+      </a>
+      <a class="nav-sub-item" href="rekap-tahfizh-administrasi.html">
+        <svg viewBox="0 0 16 16" fill="none"><path d="M3 2h7l3 3v9a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.4"/><path d="M10 2v4h4" stroke="currentColor" stroke-width="1.4"/></svg>
+        Tahfizh
+      </a>
+      <a class="nav-sub-item" href="rekap-hadist-administrasi.html">
+        <svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="1.4"/><path d="M8 5v3l2 2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Hadist
+      </a>
+    </div>
+    <div class="nav-parent" id="navp-rapor" onclick="toggleNavGrup('rapor')">
+      <svg viewBox="0 0 16 16" fill="none"><path d="M4 2h8a1 1 0 0 1 1 1v10.5l-2.2-1.4L8.5 13.5 6.2 12.1 4 13.5V3a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>
+      Cetak Rapor
+      <svg class="nav-chevron" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-submenu" id="navs-rapor">
+      <a class="nav-sub-item" href="rapor-tahfizh-administrasi.html">
+        <svg viewBox="0 0 16 16" fill="none"><rect x="2.5" y="1.5" width="11" height="13" rx="1.4" stroke="currentColor" stroke-width="1.4"/><path d="M5 5h6M5 7.5h6M5 10h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        Rapor Tahfizh
+      </a>
+      <a class="nav-sub-item" href="rapor-indonesia-administrasi.html"><svg viewBox="0 0 16 16" fill="none"><rect x="2.5" y="1.5" width="11" height="13" rx="1.4" stroke="currentColor" stroke-width="1.4"/><path d="M5 5h6M5 7.5h6M5 10h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Rapor Bahasa Indonesia</a>
+      <a class="nav-sub-item" href="rapor-indo-arab-administrasi.html">
+        <svg viewBox="0 0 16 16" fill="none"><rect x="2.5" y="1.5" width="11" height="13" rx="1.4" stroke="currentColor" stroke-width="1.4"/><path d="M5 5h6M5 7.5h6M5 10h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+        Rapor Indonesia–Arab
+      </a>
+      <a class="nav-sub-item" href="mumtaz-murtafi-administrasi.html"><svg viewBox="0 0 16 16" fill="none"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6L8 1.8z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>Daftar Mumtaz Murtafi'</a>
+    </div>
+    <div class="nav-parent open" id="navp-ujian" onclick="toggleNavGrup('ujian')">
+      <svg viewBox="0 0 16 16" fill="none"><rect x="2.5" y="1.5" width="11" height="13" rx="1.4" stroke="currentColor" stroke-width="1.4"/><path d="M5 5h6M5 7.5h6M5 10h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+      Ujian
+      <svg class="nav-chevron" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-submenu open" id="navs-ujian">
+      <a class="nav-sub-item" href="kisi-kisi-ujian-administrasi.html"><svg viewBox="0 0 16 16" fill="none"><rect x="2.5" y="1.5" width="11" height="13" rx="1.4" stroke="currentColor" stroke-width="1.4"/><path d="M5 5h6M5 7.5h6M5 10h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Kisi-kisi Ujian</a>
+      <a class="nav-sub-item active" href="jadwal-ujian-administrasi.html"><svg viewBox="0 0 16 16" fill="none"><rect x="1.8" y="3" width="12.4" height="10.5" rx="1.4" stroke="currentColor" stroke-width="1.4"/><path d="M1.8 6.5h12.4M5 1.8v2.4M11 1.8v2.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Jadwal &amp; Pengawas</a>
+      <a class="nav-sub-item" href="tampilan-jadwal-ujian-administrasi.html"><svg viewBox="0 0 16 16" fill="none"><rect x="2.5" y="1.5" width="11" height="13" rx="1.4" stroke="currentColor" stroke-width="1.4"/><path d="M5 5h6M5 7.5h6M5 10h4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Tampilan &amp; Cetak</a>
+    </div>
+    <div class="nav-parent" id="navp-arsip" onclick="toggleNavGrup('arsip')">
+      <svg viewBox="0 0 16 16" fill="none"><rect x="1.8" y="2.5" width="12.4" height="3.4" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M3 6v6.6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6.4 9h3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+      Arsip
+      <svg class="nav-chevron" viewBox="0 0 16 16" fill="none"><path d="M6 4l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div class="nav-submenu" id="navs-arsip">
+      <a class="nav-sub-item" href="arsip-administrasi.html"><svg viewBox="0 0 16 16" fill="none"><rect x="1.8" y="2.5" width="12.4" height="3.4" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M3 6v6.6a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M6.4 9h3.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>Pusat Arsip</a>
+      <a class="nav-sub-item" href="arsip-rapor-administrasi.html"><svg viewBox="0 0 16 16" fill="none"><rect x="2" y="3" width="12" height="4" rx="1" stroke="currentColor" stroke-width="1.3"/><path d="M3.2 7v5.5a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V7M6.5 10h3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>Arsip Rapor</a>
+      <a class="nav-sub-item" href="arsip-rekap-administrasi.html"><svg viewBox="0 0 16 16" fill="none"><path d="M2 13V9.5M6 13V4M10 13V7M14 13V2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>Arsip Rekap</a>
+    </div>
+  </nav>
+
+  <div class="sidebar-footer">
+    <button class="btn-logout" onclick="doLogout()">⇠ &nbsp;Keluar</button>
+  </div>
+</div>
+
+
+
+<div class="main">
+  <div class="page-title">Jadwal &amp; Pengawas Ujian</div>
+  <div class="page-sub">Susun jadwal otomatis tanpa guru bentrok, edit manual, lalu cetak atau arsipkan. Kisi-kisi diambil dari halaman Kisi-kisi Ujian.</div>
+  <div class="card">
+    <div class="filter-bar">
+      <div class="filter-group"><label>Tahun Ajaran</label><select id="f-ta"></select></div>
+      <div class="filter-group"><label>Semester</label><select id="f-sem"><option value="GANJIL">Ganjil</option><option value="GENAP">Genap</option></select></div>
+      <div class="filter-group"><label>Jenis Ujian</label><select id="f-ujian"><option value="UTS">UTS</option><option value="UAS">UAS</option><option value="SAS">SAS</option></select></div>
+      <button class="btn-primary" onclick="muat()">Muat Data</button><span id="status"></span>
+    </div>
+  </div>
+  <div class="card" id="atur" style="display:none">
+    <div class="row2" style="margin-top:0">
+      <div class="filter-group"><label>Tanggal mulai</label><input type="date" id="g-mulai"></div>
+      <div class="filter-group"><label>Jumlah hari ujian</label><select id="g-hari"></select></div>
+      <div class="filter-group"><label>Sesi 1</label><input type="text" id="g-s1" value="07.30-08.30"></div>
+      <div class="filter-group"><label>Sesi 2</label><input type="text" id="g-s2" value="09.00-10.00"></div>
+      <div class="filter-group"><label>Pengawas per sesi</label><select id="g-jml"><option>1</option><option selected>2</option><option>3</option></select></div>
+      <button class="btn-primary" onclick="generate()">Generate Jadwal</button>
+    </div>
+    <details style="margin-top:12px"><summary style="cursor:pointer;font-size:12.5px;font-weight:600">Pemetaan guru ↔ mapel ↔ kelas (periksa)</summary><div class="pemetaan" id="pemetaan"></div></details>
+  </div>
+  <div class="card" id="hasil" style="display:none">
+    <div class="row2" style="margin:0 0 10px">
+      <span id="ringkas" style="font-size:12.5px;font-weight:600"></span>
+      <span class="lg"><span style="background:#fee2e2">Guru bentrok</span><span style="background:#ffedd5">Melanggar aturan pengawas</span><span style="background:#fef9c3">Mapel ganda/belum terjadwal</span></span>
+    </div>
+    <div class="grid-wrap"><table class="jd" id="jd"></table></div>
+    <div class="row2">
+      <button class="btn-outline" onclick="simpanJadwal('draft')">Simpan Draft</button>
+      <button class="btn-outline" onclick="cetak()">Cetak Jadwal</button>
+      <button class="btn-primary" onclick="simpanJadwal('arsip')">Arsipkan Jadwal</button>
+    </div>
+  </div>
+  <div class="card" id="arsip-card" style="display:none"><div style="font-weight:700;margin-bottom:6px">Arsip Jadwal</div><div id="arsip"></div></div>
+  <datalist id="guru-list"></datalist>
+</div>
+<script>
+const SS_ID='1IBSU9uISBaLwEydw-uzviHFCgFwLeywy6EzKqz3GQto';
+const UJIAN_API_URL='https://script.google.com/macros/s/AKfycbyg6FD-RuvQTtx7Oya3c_pY_RSAHP_0r4kG2NlB--UzWGQBVDa5MCknJ9Gvq-9lW3zo/exec';
+const sesiNip=sessionStorage.getItem('nip'),sesiNama=sessionStorage.getItem('nama'),sesiRole=sessionStorage.getItem('role');
+if(!sesiNip||!sesiNama||sesiRole!=='guru'){window.location.href='index.html';throw new Error('redirect');}
+function doLogout(){sessionStorage.clear();window.location.href='index.html';}
+const sbN=document.getElementById('sidebar-nama');if(sbN)sbN.textContent=sesiNama;
+const sbA=document.getElementById('sidebar-avatar');if(sbA)sbA.textContent=(sesiNama||'?').split(' ').slice(0,2).map(w=>w[0]||'').join('').toUpperCase();
+function toggleNavGrup(id){const p=document.getElementById('navp-'+id),s=document.getElementById('navs-'+id);if(!p||!s)return;const o=s.classList.contains('open');s.classList.toggle('open',!o);p.classList.toggle('open',!o);}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>String(s||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const urutKelas=(a,b)=>(parseInt(a)-parseInt(b))||String(a).localeCompare(String(b));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;};
+const GELAR=new Set(['ust','ustdz','ustdzh','ustadz','ustadzah','ustzh','bapak','ibu','pak','bu','s','pd','i','ak','si','kom','t','lc','m','h','e','ag','drs','dra']);
+const canon=n=>String(n||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').split(' ').filter(w=>w&&!GELAR.has(w)).join('');
+const KHUSUS_KELAS=['Hadist','Tahfizh','Bahasa Inggris']; // pengawas = guru mapel itu di kelas itu
+let KELAS=[],KISI={},KISI_TEKS={},POOL=[],MENGAJAR=[],ST={slots:[],cell:{},jml:2},JADWAL_OK=false;
+function setStatus(t,c){const s=$('status');s.textContent=t||'';s.className=c||'';}
+(function(){const n=new Date(),y=n.getFullYear(),b=n.getMonth()+1,ta=b>=7?y:y-1;
+for(let t=ta-1;t<=ta+1;t++)$('f-ta').add(new Option(t+'/'+(t+1),t+'/'+(t+1)));
+$('f-ta').value=ta+'/'+(ta+1);$('f-sem').value=b>=7?'GANJIL':'GENAP';
+for(let i=1;i<=10;i++)$('g-hari').add(new Option(i+' hari',i));$('g-hari').value=6;})();
+const periode=()=>[$('f-ta').value,$('f-sem').value,$('f-ujian').value].join('|');
+async function api(m,p){const u=m==='GET'?UJIAN_API_URL+'?'+new URLSearchParams(p):UJIAN_API_URL;
+const r=await fetch(u,m==='GET'?{cache:'no-store'}:{method:'POST',body:JSON.stringify(p)});const j=await r.json();if(!j.ok)throw new Error(j.error||'Gagal');return j;}
+async function gv(sheet,tq){const u=`https://docs.google.com/spreadsheets/d/${SS_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheet)}&tq=${encodeURIComponent(tq)}`;
+const t=await(await fetch(u)).text();return JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1)).table;}
+const sel=c=>c&&c.v!=null?String(c.v).trim():'';
+function jenisMapel(m){const n=norm(m);if(n.includes('HADI'))return'hadist';if(n.includes('TAHF'))return'tahfizh';if(n.includes('ARAB'))return'arab';if(n.includes('INGGRIS'))return'inggris';return'';}
+function cocokKelas(target,kj){const t=norm(target);return kj.split(/[,;\/&]|\bDAN\b/i).some(x=>{const n=norm(x);return n===t||(/^\d+$/.test(t)&&n.startsWith(t));});}
+function pengajar(jenis,kelas){return [...new Set(MENGAJAR.filter(r=>r.jenis===jenis&&(jenis==='arab'||cocokKelas(kelas,r.kelas))).flatMap(r=>r.guru))];}
+function kandidat(k,m){const j=jenisMapel(m);let c=[];
+if(j==='arab')c=pengajar('arab',k);else if(KHUSUS_KELAS.includes(m))c=pengajar(j,k);
+return c.length?c:POOL;}
+const khusus=(k,m)=>(jenisMapel(m)==='arab'||KHUSUS_KELAS.includes(m))&&kandidat(k,m)!==POOL;
+async function muat(){setStatus('Memuat data…');JADWAL_OK=false;
+try{
+const r=await api('GET',{action:'kisi_ambil',kunci:periode()});
+KISI={};KISI_TEKS={};r.data.forEach(x=>{const k=String(x.kelas);(KISI[k]=KISI[k]||[]).push(x.mapel);KISI_TEKS[k+'|'+x.mapel]=x;});
+KELAS=Object.keys(KISI).sort(urutKelas);
+if(!KELAS.length){setStatus('Kisi-kisi periode ini kosong. Isi dulu di halaman Kisi-kisi Ujian.','err');return;}
+const g=await gv('GURU','select B,D,F');
+POOL=g.rows.map(r=>({n:sel(r.c[0]),m:sel(r.c[1]).toUpperCase(),s:sel(r.c[2]).toLowerCase()})).filter(x=>x.n&&x.s==='aktif'&&!/KEPALA|STAFF/.test(x.m)).map(x=>x.n);
+const jt=await gv('JADWAL','select *');let lab=jt.cols.map(c=>(c.label||'').toUpperCase()),rows=jt.rows;
+if(!lab.some(l=>l.includes('MATA'))){lab=rows[0].c.map(c=>sel(c).toUpperCase());rows=rows.slice(1);}
+const ix=k=>lab.findIndex(l=>l.includes(k));const iM=ix('MATA'),iG=lab.findIndex(l=>l==='GURU'||(l.includes('GURU')&&!l.includes('NIP'))),iK=ix('KELAS');
+MENGAJAR=rows.map(r=>({jenis:jenisMapel(sel(r.c[iM])),kelas:sel(r.c[iK]),guru:sel(r.c[iG]).split(/[,;\/&]/).map(s=>s.trim()).filter(Boolean)})).filter(r=>r.jenis);
+$('guru-list').innerHTML=POOL.map(n=>`<option value="${esc(n)}">`).join('');
+let h='';['hadist','tahfizh','inggris'].forEach(j=>{h+=`<b>${j}</b>: `+KELAS.map(k=>`${esc(k)} → ${esc(pengajar(j,k).join(', ')||'(tidak ditemukan)')}`).join(' · ')+'<br>';});
+h+=`<b>arab</b> (bergilir): ${esc(pengajar('arab','').join(', ')||'(tidak ditemukan)')}<br><b>Pool pengawas umum</b>: ${POOL.length} guru`;$('pemetaan').innerHTML=h;
+if(!$('g-mulai').value)$('g-mulai').value=new Date().toISOString().slice(0,10);
+$('atur').style.display='block';JADWAL_OK=true;ST={slots:[],cell:{},jml:2};$('hasil').style.display='none';
+const d=await api('GET',{action:'jadwal_ambil',kunci:'DRAFT|'+periode()});
+if(d.data&&d.data.isi){ST=JSON.parse(d.data.isi);render();setStatus('Draft tersimpan dimuat ('+d.data.tanggal+').','ok');}else setStatus('Data dimuat. Atur lalu klik Generate.','ok');
+muatArsip();
+}catch(e){setStatus('Gagal: '+e.message,'err');}}
+function bangunSlot(){const w=[$('g-s1').value,$('g-s2').value],n=+$('g-hari').value,s=[];const d=new Date($('g-mulai').value+'T00:00:00');
+while(s.length<n*2){if(d.getDay()!==0){const t=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');w.forEach(x=>s.push({tgl:t,waktu:x}));}d.setDate(d.getDate()+1);}return s;}
+function cobaSusun(slots,jml){const n=slots.length,cell={},busy=slots.map(()=>new Set()),load={},used={};let skor=0;
+const tugas=[];KELAS.forEach(k=>KISI[k].forEach(m=>tugas.push({k,m})));shuffle(tugas);
+const bobot=t=>t.m==='Itqon'?-1:(khusus(t.k,t.m)?2:1);tugas.sort((a,b)=>bobot(b)-bobot(a));
+for(const t of tugas){const u=used[t.k]=used[t.k]||new Set();let ks=shuffle([...Array(n).keys()]).filter(i=>!u.has(i));
+if(t.m==='Itqon'){const l=ks.filter(i=>i>=n-2);if(l.length)ks=l;}
+let pilih=null;
+for(const i of ks){if(t.m==='Itqon'){pilih={i,p:[]};break;}
+const c=kandidat(t.k,t.m).filter(x=>!busy[i].has(canon(x)));const perlu=khusus(t.k,t.m)?1:jml;
+if(c.length>=perlu){c.sort((a,b)=>((load[canon(a)]||0)-(load[canon(b)]||0))||Math.random()-.5);pilih={i,p:c.slice(0,jml)};break;}}
+if(!pilih){const i=ks[0];if(i===undefined){skor+=10;continue;}skor+=3;const c=POOL.filter(x=>!busy[i].has(canon(x)));pilih={i,p:shuffle(c).slice(0,1)};}
+u.add(pilih.i);pilih.p.forEach(x=>{busy[pilih.i].add(canon(x));load[canon(x)]=(load[canon(x)]||0)+1;});cell[t.k+'|'+pilih.i]={mapel:t.m,pengawas:pilih.p};}
+return{cell,skor};}
+function generate(){if(!JADWAL_OK)return;if(!$('g-mulai').value){alert('Isi tanggal mulai.');return;}
+const slots=bangunSlot(),jml=+$('g-jml').value;let best=null;
+for(let t=0;t<300;t++){const r=cobaSusun(slots,jml);if(!best||r.skor<best.skor)best=r;if(!r.skor)break;}
+ST={slots,cell:best.cell,jml};render();$('hasil').scrollIntoView({behavior:'smooth'});
+setStatus(best.skor?'Jadwal dibuat dengan catatan — periksa sel berwarna.':'Jadwal dibuat tanpa bentrok.',best.skor?'err':'ok');}
+function hariTgl(t){return new Date(t+'T00:00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});}
+function render(){const t=$('jd');t.innerHTML='';const hr=t.insertRow();hr.innerHTML='<th>Hari / Sesi</th>'+KELAS.map(k=>`<th>${esc(k)}</th>`).join('');
+ST.slots.forEach((s,i)=>{const r=t.insertRow();const c0=r.insertCell();c0.className='sl';c0.innerHTML=`${esc(hariTgl(s.tgl))}<br><small>${esc(s.waktu)}</small>`;
+KELAS.forEach(k=>{const td=r.insertCell();td.dataset.k=k;td.dataset.i=i;const key=k+'|'+i;
+const sm=document.createElement('select');sm.add(new Option('— kosong —',''));KISI[k].forEach(m=>sm.add(new Option(m,m)));sm.value=(ST.cell[key]||{}).mapel||'';
+const ip=document.createElement('input');ip.setAttribute('list','guru-list');ip.placeholder='Pengawas (pisah koma)';ip.value=((ST.cell[key]||{}).pengawas||[]).join(', ');
+const up=()=>{if(!sm.value&&!ip.value.trim()){delete ST.cell[key];}else ST.cell[key]={mapel:sm.value,pengawas:ip.value.split(',').map(x=>x.trim()).filter(Boolean)};warna();};
+sm.onchange=up;ip.oninput=up;td.append(sm,ip);});});warna();$('hasil').style.display='block';}
+function warna(){const per={};ST.slots.forEach((_,i)=>per[i]={});
+Object.keys(ST.cell).forEach(key=>{const[i]=[key.split('|').pop()];(ST.cell[key].pengawas||[]).forEach(g=>{per[i][canon(g)]=(per[i][canon(g)]||0)+1;});});
+let b=0,a=0,gd=0;
+document.querySelectorAll('#jd td[data-k]').forEach(td=>{td.className='';const k=td.dataset.k,i=td.dataset.i,c=ST.cell[k+'|'+i];if(!c)return;
+if((c.pengawas||[]).some(g=>per[i][canon(g)]>1)){td.classList.add('bentrok');b++;return;}
+const j=jenisMapel(c.mapel),kh=khusus(k,c.mapel);
+if(c.mapel&&kh&&(c.pengawas||[]).some(g=>!kandidat(k,c.mapel).map(canon).includes(canon(g)))){td.classList.add('aturan');a++;return;}
+const banyak=Object.keys(ST.cell).filter(x=>x.startsWith(k+'|')&&ST.cell[x].mapel===c.mapel).length;
+if(c.mapel&&(banyak>1||(!(c.pengawas||[]).length&&c.mapel!=='Itqon'))){td.classList.add('ganda');gd++;}});
+const belum=KELAS.reduce((s,k)=>s+KISI[k].filter(m=>!Object.keys(ST.cell).some(x=>x.startsWith(k+'|')&&ST.cell[x].mapel===m)).length,0);
+$('ringkas').textContent=`Bentrok guru: ${b} · Melanggar aturan: ${a} · Perlu dicek: ${gd} · Mapel belum terjadwal: ${belum}`;}
+function lines(t){const l=String(t||'').split('\n').map(x=>x.trim()).filter(Boolean);if(!l.length)return'';return`<b>${esc(l[0])}</b>`+(l.length>1?'<ol>'+l.slice(1).map(x=>`<li>${esc(x)}</li>`).join('')+'</ol>':'');}
+function cetak(){const jud=`${$('f-ujian').value} ${$('f-sem').value} TAHUN AJARAN ${$('f-ta').value}`;let h=`<html><head><title>${esc(jud)}</title><style>body{font-family:Arial,sans-serif;font-size:12px}.p{page-break-after:always;padding:10px 20px}table{border-collapse:collapse;width:100%;margin:8px 0}td,th{border:1px solid #333;padding:5px 7px;vertical-align:top}h2,h3{text-align:center;margin:4px}ol{margin:2px 0;padding-left:18px}.ttd{margin-top:28px;text-align:right}</style></head><body>`;
+KELAS.forEach(k=>{h+=`<div class="p"><h2>SD IT ABU HURAIRAH SEMBALUN</h2><h3>${esc(jud)} — KELAS ${esc(k)}</h3><b>Batasan Materi</b><table><tr><th style="width:130px">Mata Pelajaran</th><th>Materi</th><th>Materi (lanjutan)</th></tr>`;
+KISI[k].forEach(m=>{const x=KISI_TEKS[k+'|'+m]||{};h+=`<tr><td>${esc(m)}</td><td>${lines(x.materi1)||'-'}</td><td>${lines(x.materi2)}${x.catatan&&!/belum diisi/.test(x.catatan)?'<i>'+esc(x.catatan)+'</i>':''}</td></tr>`;});
+h+=`</table><b>Jadwal</b><table><tr><th>Hari / Tanggal</th><th>Waktu</th><th>Mata Pelajaran</th><th>Pengawas</th></tr>`;
+ST.slots.forEach((s,i)=>{const c=ST.cell[k+'|'+i];if(c&&c.mapel)h+=`<tr><td>${esc(hariTgl(s.tgl))}</td><td>${esc(s.waktu)}</td><td>${esc(c.mapel)}</td><td>${esc((c.pengawas||[]).join(', ')||'-')}</td></tr>`;});
+h+=`</table><div class="ttd">Kepala Sekolah<br><br><br>(................................)</div></div>`;});
+const w=window.open('','_blank');w.document.write(h+'</body></html>');w.document.close();w.focus();setTimeout(()=>w.print(),400);}
+async function simpanJadwal(jenis){if(!ST.slots.length)return;const jud=`${$('f-ujian').value} ${$('f-sem').value} ${$('f-ta').value}`;
+let kunci='DRAFT|'+periode(),judul=jud;
+if(jenis==='arsip'){const j=prompt('Judul arsip:',jud);if(j===null)return;judul=j||jud;kunci='ARSIP|'+periode()+'|'+Date.now();}
+try{setStatus('Menyimpan…');const[ta,sem,uj]=periode().split('|');
+await api('POST',{action:'jadwal_simpan',kunci,jenis,judul,tahunAjaran:ta,semester:sem,ujian:uj,oleh:sesiNama,isi:JSON.stringify(ST)});
+setStatus(jenis==='arsip'?'Jadwal diarsipkan.':'Draft tersimpan.','ok');if(jenis==='arsip')muatArsip();}catch(e){setStatus('Gagal menyimpan: '+e.message,'err');}}
+async function muatArsip(){try{const r=await api('GET',{action:'jadwal_daftar',jenis:'arsip'});const el=$('arsip');el.innerHTML='';$('arsip-card').style.display='block';
+r.data=r.data.filter(a=>!String(a.judul).startsWith('[Tampilan]'));
+r.data=r.data.filter(a=>!String(a.judul).startsWith('[Tampilan]'));
+if(!r.data.length){el.textContent='Belum ada arsip.';return;}
+r.data.forEach(a=>{const d=document.createElement('div');d.className='arsip-item';const s=document.createElement('span');s.textContent=`${a.judul} · ${a.tanggal} · ${a.oleh}`;
+const b1=document.createElement('button');b1.className='btn-outline';b1.style.padding='4px 10px';b1.textContent='Buka';b1.onclick=async()=>{const x=await api('GET',{action:'jadwal_ambil',kunci:a.kunci});ST=JSON.parse(x.data.isi);render();setStatus('Arsip dibuka.','ok');};
+const b2=document.createElement('button');b2.className='btn-outline';b2.style.cssText='padding:4px 10px;color:#c53030';b2.textContent='Hapus';b2.onclick=async()=>{if(confirm('Hapus arsip ini?')){await api('POST',{action:'jadwal_hapus',kunci:a.kunci});muatArsip();}};
+const w=document.createElement('span');w.append(b1,' ',b2);d.append(s,w);el.appendChild(d);});}catch(e){}}
+</script>
+</body>
+</html>
