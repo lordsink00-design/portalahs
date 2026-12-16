@@ -630,6 +630,9 @@ const KOP_BASE64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB9AAAAFhCAIAAA
 
 // Ambang predikat — sama dengan yang dipakai modul Tahfizh (hitungPredikat).
 const PREDIKAT_A = 91.6, PREDIKAT_B = 83.3, PREDIKAT_C = 75;
+// Penanda versi file yang sedang dimuat browser (tampil di baris info rapor),
+// supaya jelas file lama atau baru yang terbuka.
+const VERSI_HALAMAN = '16-Des-2026 17.30 (deskripsi mengikuti Jenis Laporan)';
 const KKM_TAHFIZH = 75; // ambang tuntas Tahsin per surah (sama dgn modul Tahfizh)
 
 // 37 surah Juz 30, urutan & ejaan PERSIS mengikuti format rapor sekolah
@@ -1111,7 +1114,7 @@ async function tampilkanRapor() {
 
     document.getElementById('rapor-container').innerHTML = halaman;
     document.getElementById('info-jumlah').textContent =
-      daftar.length > 1 ? `${daftar.length} lembar rapor siap dicetak — Kelas ${kelas}.` : `1 lembar rapor — ${daftar[0].nama}.`;
+      (daftar.length > 1 ? `${daftar.length} lembar rapor siap dicetak — Kelas ${kelas}.` : `1 lembar rapor — ${daftar[0].nama}.`) + `  [versi halaman: ${VERSI_HALAMAN}]`;
     document.getElementById('placeholder-card').style.display = 'none';
     document.getElementById('rapor-card').style.display = 'block';
     tampilkanStatusKunci();
@@ -2039,7 +2042,9 @@ function deskripsiTargetKelas(sheet) {
   if (!t) return '';
 
   const nama = d.siswa.nama;
-  const BELUM = `Alhamdulillah, Ananda ${nama} telah berusaha dalam mencapai target pada tengah semester ini, namun qaddarullah belum bisa tercapai, kami berharap ananda berusaha lebih giat lagi untuk mengejar ketertinggalan dan kami berharap agar orang tua selalu memotivasi ananda di rumah.`;
+  // Tengah/Akhir semester mengikuti pilihan Jenis Laporan.
+  const periode = document.getElementById('f-jenis').value === 'akhir' ? 'akhir semester' : 'tengah semester';
+  const BELUM = `Alhamdulillah, Ananda ${nama} telah berusaha dalam mencapai target pada ${periode} ini, namun qaddarullah belum bisa tercapai, kami berharap ananda berusaha lebih giat lagi untuk mengejar ketertinggalan dan kami berharap agar orang tua selalu memotivasi ananda di rumah.`;
 
   // Tahap belum sesuai (mis. kelas 3 tapi masih Fathurrahman/Tahsin) → belum tercapai.
   if (t.tahapWajib === 'tasmi' && d.tahap !== 'tasmi') return BELUM;
@@ -2065,15 +2070,15 @@ function deskripsiTargetKelas(sheet) {
   const lewatTarget = urut.slice(iAkhir + 1).some(terisi);
 
   if (semuaTarget && lewatTarget) {
-    return `Alhamdulillah, Ananda ${nama} telah melewati target yang sudah di tentukan pada tengah semester ini, dan sudah mencapai hafalan ${namaSurahDiJuz(daftar, terakhirSemua)} sebagaimana yang tercantum pada tabel nilai.`;
+    return `Alhamdulillah, Ananda ${nama} telah melewati target yang sudah di tentukan pada ${periode} ini, dan sudah mencapai hafalan ${namaSurahDiJuz(daftar, terakhirSemua)} sebagaimana yang tercantum pada tabel nilai.`;
   }
   if (semuaTarget) {
-    return `Alhamdulillah, Ananda ${nama} telah mencapai target pada tengah semester ini, yaitu ${t.kata} dari ${namaSurahDiJuz(daftar, t.awal)} sampai ${namaSurahDiJuz(daftar, t.akhir)} sebagaimana yang tercantum pada tabel nilai.`;
+    return `Alhamdulillah, Ananda ${nama} telah mencapai target pada ${periode} ini, yaitu ${t.kata} dari ${namaSurahDiJuz(daftar, t.awal)} sampai ${namaSurahDiJuz(daftar, t.akhir)} sebagaimana yang tercantum pada tabel nilai.`;
   }
   // Baru sebagian — sebut surah terakhir yang sudah terisi di dalam target.
   let terakhirTarget = rentang[0];
   rentang.forEach(no => { if (terisi(no)) terakhirTarget = no; });
-  return `Alhamdulillah, Ananda ${nama} telah mencapai sebagian target pada tengah semester ini, yaitu sampai ${namaSurahDiJuz(daftar, terakhirTarget)} sebagaimana yang tercantum pada tabel nilai.`;
+  return `Alhamdulillah, Ananda ${nama} telah mencapai sebagian target pada ${periode} ini, yaitu sampai ${namaSurahDiJuz(daftar, terakhirTarget)} sebagaimana yang tercantum pada tabel nilai.`;
 }
 
 // Tulis ulang kolom catatan bila kelasnya punya ketentuan target.
