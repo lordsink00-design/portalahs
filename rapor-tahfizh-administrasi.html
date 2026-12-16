@@ -632,7 +632,7 @@ const KOP_BASE64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB9AAAAFhCAIAAA
 const PREDIKAT_A = 91.6, PREDIKAT_B = 83.3, PREDIKAT_C = 75;
 // Penanda versi file yang sedang dimuat browser (tampil di baris info rapor),
 // supaya jelas file lama atau baru yang terbuka.
-const VERSI_HALAMAN = '16-Des-2026 17.30 (deskripsi mengikuti Jenis Laporan)';
+const VERSI_HALAMAN = '16-Des-2026 18.00 (istilah tahsin/hafalan)';
 const KKM_TAHFIZH = 75; // ambang tuntas Tahsin per surah (sama dgn modul Tahfizh)
 
 // 37 surah Juz 30, urutan & ejaan PERSIS mengikuti format rapor sekolah
@@ -741,6 +741,11 @@ function rentangTasmi(juz, awal, akhir) {
 // tidak tertulis "Surah X sampai Surah X".
 function rentangKalimat(namaAwal, namaAkhir) {
   return namaAwal === namaAkhir ? namaAwal : `${namaAwal} sampai ${namaAkhir}`;
+}
+// Kalimat rentang yang menyebut jenis capaiannya: "tahsin dari X sampai Y" /
+// "hafalan dari X sampai Y" (satu surah saja: "hafalan X").
+function rentangKalimatKata(kata, namaAwal, namaAkhir) {
+  return namaAwal === namaAkhir ? `${kata} ${namaAwal}` : `${kata} dari ${namaAwal} sampai ${namaAkhir}`;
 }
 function namaSurahJuz(juz, no) {
   const s = (SURAH_JUZ[juz] || []).find(([, n]) => n === no);
@@ -1384,12 +1389,12 @@ function deskripsiTahsin(namaSiswa, rentang, sudahTercapai, jenisLap) {
   }
   // Seluruh surah dalam target sudah tercapai.
   if (rentang.every(sudahTercapai)) {
-    return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai target pada ${periode} ini, yaitu ${rentangKalimat(namaAwal, namaSurahDari(rentang[rentang.length - 1]))} sebagaimana yang tercantum pada tabel nilai.`;
+    return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai target pada ${periode} ini, yaitu ${rentangKalimatKata('tahsin', namaAwal, namaSurahDari(rentang[rentang.length - 1]))} sebagaimana yang tercantum pada tabel nilai.`;
   }
   // Baru sebagian — sebut sampai surah TERAKHIR yang sudah ada nilainya.
   let terakhir = rentang[0];
   rentang.forEach(no => { if (sudahTercapai(no)) terakhir = no; });
-  return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai sebagian target pada ${periode} ini, yaitu ${rentangKalimat(namaAwal, namaSurahDari(terakhir))} sebagaimana yang tercantum pada tabel nilai.`;
+  return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai sebagian target pada ${periode} ini, yaitu ${rentangKalimatKata('tahsin', namaAwal, namaSurahDari(terakhir))} sebagaimana yang tercantum pada tabel nilai.`;
 }
 
 // ── Catatan Perkembangan Tahfizhul Qur'an untuk siswa tahap TASMI'/Setoran ──
@@ -1406,12 +1411,12 @@ function deskripsiTasmi(namaSiswa, juz, rentang, sudahTercapai, jenisLap) {
   }
   // Seluruh surah dalam target sudah tercapai.
   if (rentang.every(sudahTercapai)) {
-    return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai target pada ${periode} ini, yaitu ${rentangKalimat(namaAwal, namaSurahJuz(juz, rentang[rentang.length - 1]))} sebagaimana yang tercantum pada tabel nilai.`;
+    return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai target pada ${periode} ini, yaitu ${rentangKalimatKata('hafalan', namaAwal, namaSurahJuz(juz, rentang[rentang.length - 1]))} sebagaimana yang tercantum pada tabel nilai.`;
   }
   // Baru sebagian — sebut sampai surah TERAKHIR yang sudah ada nilainya.
   let terakhir = rentang[0];
   rentang.forEach(no => { if (sudahTercapai(no)) terakhir = no; });
-  return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai sebagian target pada ${periode} ini, yaitu ${rentangKalimat(namaAwal, namaSurahJuz(juz, terakhir))} sebagaimana yang tercantum pada tabel nilai. Kami berharap ananda berusaha lebih giat lagi untuk mengejar ketertinggalan.`;
+  return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai sebagian target pada ${periode} ini, yaitu ${rentangKalimatKata('hafalan', namaAwal, namaSurahJuz(juz, terakhir))} sebagaimana yang tercantum pada tabel nilai. Kami berharap ananda berusaha lebih giat lagi untuk mengejar ketertinggalan.`;
 }
 
 // ── Catatan Perkembangan Hafalan Hadits, disusun OTOMATIS dari predikat ──
@@ -1533,7 +1538,7 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
   //     Judul "TAHSIN AL-QUR'AN", nilai dari catatan Tahsin per surah.
   //  3. Tahap Tasmi'        → Tahsin Juz 30 sudah tuntas, ATAU sudah ada nilai
   //     Setoran (mis. kelas atas yang langsung menghafal).
-  //     Judul "TASMI' AL-QUR'AN", nilai dari Setoran — bukan lagi nilai Tahsin.
+  //     Judul "HAFALAN AL-QUR'AN", nilai dari Setoran — bukan lagi nilai Tahsin.
   const adaTahsin = Object.keys(nilaiTahsin).length > 0;
   const adaSetoran = Object.keys(nilaiSetoran).length > 0;
   const tahsinSelesai = adaTahsin && SURAH_RAPOR.every(([, noSurah]) => {
@@ -1544,7 +1549,7 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
   if (tahsinSelesai || (!adaTahsin && adaSetoran)) tahap = 'tasmi';
   else if (adaTahsin) tahap = 'tahsin';
 
-  const JUDUL_TAHAP = { fathurrahman: "AL-QUR'AN", tahsin: "TAHSIN AL-QUR'AN", tasmi: "TASMI' AL-QUR'AN" };
+  const JUDUL_TAHAP = { fathurrahman: "AL-QUR'AN", tahsin: "TAHSIN AL-QUR'AN", tasmi: "HAFALAN AL-QUR'AN" };
   const judulAlquran = JUDUL_TAHAP[tahap];
   const rataSurah = (no) => {
     if (tahap === 'fathurrahman') return ''; // masih Fathurrahman — kolom dikosongkan
@@ -2008,7 +2013,7 @@ const TARGET_TAHFIZH = {
   3: { juz: 30, awal: 114, akhir: 97, kata: 'hafalan', tahapWajib: 'tasmi' },
   4: { juz: 29, awal: 77,  akhir: 75, kata: 'hafalan', tahapWajib: 'tasmi' },
   5: { juz: 2826, awal: 66, akhir: 64, kata: 'hafalan', tahapWajib: 'tasmi' },
-  6: { juz: 30, awal: 114, akhir: 78, kata: "tasmi'",  tahapWajib: 'tasmi' },
+  6: { juz: 30, awal: 114, akhir: 78, kata: 'hafalan',  tahapWajib: 'tasmi' },
 };
 
 // Baca predikat tiap surah DARI TABEL yang sedang tampil → { <no surah>: 'A' }
@@ -2042,6 +2047,8 @@ function deskripsiTargetKelas(sheet) {
   if (!t) return '';
 
   const nama = d.siswa.nama;
+  // Istilah capaian mengikuti TAHAP siswa: masih tahsin → "tahsin"; sudah menghafal → "hafalan".
+  const kata = d.tahap === 'tasmi' ? 'hafalan' : 'tahsin';
   // Tengah/Akhir semester mengikuti pilihan Jenis Laporan.
   const periode = document.getElementById('f-jenis').value === 'akhir' ? 'akhir semester' : 'tengah semester';
   const BELUM = `Alhamdulillah, Ananda ${nama} telah berusaha dalam mencapai target pada ${periode} ini, namun qaddarullah belum bisa tercapai, kami berharap ananda berusaha lebih giat lagi untuk mengejar ketertinggalan dan kami berharap agar orang tua selalu memotivasi ananda di rumah.`;
@@ -2070,15 +2077,15 @@ function deskripsiTargetKelas(sheet) {
   const lewatTarget = urut.slice(iAkhir + 1).some(terisi);
 
   if (semuaTarget && lewatTarget) {
-    return `Alhamdulillah, Ananda ${nama} telah melewati target yang sudah di tentukan pada ${periode} ini, dan sudah mencapai hafalan ${namaSurahDiJuz(daftar, terakhirSemua)} sebagaimana yang tercantum pada tabel nilai.`;
+    return `Alhamdulillah, Ananda ${nama} telah melewati target yang sudah di tentukan pada ${periode} ini, dan sudah mencapai ${kata} ${namaSurahDiJuz(daftar, terakhirSemua)} sebagaimana yang tercantum pada tabel nilai.`;
   }
   if (semuaTarget) {
-    return `Alhamdulillah, Ananda ${nama} telah mencapai target pada ${periode} ini, yaitu ${t.kata} dari ${namaSurahDiJuz(daftar, t.awal)} sampai ${namaSurahDiJuz(daftar, t.akhir)} sebagaimana yang tercantum pada tabel nilai.`;
+    return `Alhamdulillah, Ananda ${nama} telah mencapai target pada ${periode} ini, yaitu ${kata} dari ${namaSurahDiJuz(daftar, t.awal)} sampai ${namaSurahDiJuz(daftar, t.akhir)} sebagaimana yang tercantum pada tabel nilai.`;
   }
   // Baru sebagian — sebut surah terakhir yang sudah terisi di dalam target.
   let terakhirTarget = rentang[0];
   rentang.forEach(no => { if (terisi(no)) terakhirTarget = no; });
-  return `Alhamdulillah, Ananda ${nama} telah mencapai sebagian target pada ${periode} ini, yaitu sampai ${namaSurahDiJuz(daftar, terakhirTarget)} sebagaimana yang tercantum pada tabel nilai.`;
+  return `Alhamdulillah, Ananda ${nama} telah mencapai sebagian target pada ${periode} ini, yaitu ${kata} sampai ${namaSurahDiJuz(daftar, terakhirTarget)} sebagaimana yang tercantum pada tabel nilai.`;
 }
 
 // Tulis ulang kolom catatan bila kelasnya punya ketentuan target.
