@@ -386,6 +386,7 @@
       <button class="btn-outline" onclick="cekDataFathurrahman()">🔍 Cek Data Rapor</button>
       <button class="btn-outline" onclick="window.print()">🖨 Cetak Rapor</button>
     </div>
+    <div id="peringatan-data" class="no-print" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:8px;font-size:13px;line-height:1.5"></div>
     <div id="diag-fath" class="no-print" style="display:none;margin-bottom:14px;padding:12px 14px;border:1px solid #f0d78c;background:#fffbea;border-radius:8px;font-size:12.5px;color:#5c4a00;overflow-x:auto"></div>
     <div id="rapor-container"></div>
   </div>
@@ -1037,6 +1038,7 @@ async function tampilkanRapor() {
       document.getElementById('placeholder-card').style.display = 'none';
       document.getElementById('rapor-card').style.display = 'block';
       tampilkanStatusKunci();
+      tampilkanPeringatanData(true);
       return;
     }
 
@@ -1046,6 +1048,7 @@ async function tampilkanRapor() {
     // ── Sheet dibaca SEKALI untuk seluruh kelas (bukan per siswa) ──
     // Tiap sheet diberi kolom penanda khasnya, supaya kalau sheetnya belum ada
     // tidak tertukar dengan sheet lain (lihat fetchGVizAman).
+    Object.keys(STATUS_SHEET).forEach(k => delete STATUS_SHEET[k]);
     const [setoran, tahsin, summary, hadist] = await Promise.all([
       fetchGVizAman(`SETORAN TAHUN AJARAN ${ta}`, 'Setoran', SS_ID_TAHFIZH, ['NO SURAH', 'STATUS SETORAN']),
       fetchGVizAman(`TAHSIN TAHUN AJARAN ${ta}`, 'Tahsin', SS_ID_TAHFIZH, ['NO SURAH', 'KELANCARAN']),
@@ -1086,6 +1089,7 @@ async function tampilkanRapor() {
     document.getElementById('placeholder-card').style.display = 'none';
     document.getElementById('rapor-card').style.display = 'block';
     tampilkanStatusKunci();
+    tampilkanPeringatanData(false);
 
     // Simpan dulu nilai hasil hitungan sistem sebagai pembanding, baru
     // timpakan suntingan TU yang tersimpan sebelumnya.
@@ -1174,6 +1178,27 @@ async function ambilSumatifSekelas(daftarNis, kelas) {
 
 // Panel pemeriksaan: tampilkan APA YANG DITERIMA rapor dari modul Sumatif
 // Tahfizh untuk tiap siswa yang sedang tampil, dan bagaimana nilai itu dibaca.
+// Banner peringatan otomatis di atas rapor — supaya penyebab "nilai belum muncul"
+// langsung kelihatan tanpa perlu membuka panel pemeriksaan.
+function tampilkanPeringatanData(dariArsip) {
+  const el = document.getElementById('peringatan-data');
+  if (!el) return;
+  const esc = t => String(t == null ? '' : t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const msg = [];
+  if (dariArsip) {
+    msg.push(`<b>🔒 Rapor ini diambil dari ARSIP terkunci (${esc(ARSIP_AKTIF.tanggalKunci || '')}).</b> Nilai yang diinput guru setelah tanggal itu tidak akan muncul. Pilih 1 siswa lalu klik <b>✎ Sunting Rapor Siswa Ini</b>, atau klik <b>🔓 Buka Kunci</b>, agar rapor dihitung ulang dari data terbaru.`);
+  } else {
+    Object.keys(STATUS_SHEET).forEach(l => { const st = STATUS_SHEET[l]; if (!st.ok) msg.push(`<b>⚠️ Sheet ${esc(l)} tidak terbaca</b> (${esc(st.nama)}): ${esc(st.info)}`); });
+    if (SUMATIF_ERR) msg.push(`<b>⚠️ Nilai Sumatif/Fathurrahman gagal dibaca:</b> ${esc(SUMATIF_ERR)}`);
+  }
+  if (!msg.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  el.style.display = 'block';
+  el.style.background = dariArsip ? '#fde8e8' : '#fff4e2';
+  el.style.border = '1px solid ' + (dariArsip ? '#f5b5b5' : '#f3cf9a');
+  el.style.color = dariArsip ? '#9b1c1c' : '#92400e';
+  el.innerHTML = msg.join('<br>');
+}
+
 function cekDataFathurrahman() {
   const box = document.getElementById('diag-fath');
   if (box.style.display === 'block') { box.style.display = 'none'; return; }
