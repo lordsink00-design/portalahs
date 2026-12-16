@@ -1321,28 +1321,50 @@ function indexCheckpoint(semester, jenisLap) {
 }
 
 // nilaiFathurrahman = nilai MENTAH bagian 1-4 (kosong bila belum dinilai).
+// Target tiap checkpoint: Mid Ganjil = bagian 1, UAS Ganjil = bagian 2,
+// Mid Genap = bagian 3, UAS Genap = bagian 4.
+//  • Baru sampai bagian di bawah target → "mencapai sebagian target".
+//  • Tepat di bagian target             → "mencapai target yang sudah ditentukan".
+//  • Melewati bagian target             → "mencapai target … sebagaimana tabel nilai".
 function deskripsiFathurrahman(namaSiswa, nilaiFathurrahman, semester, jenisLap) {
+  const ada = v => v !== '' && v !== null && v !== undefined && !isNaN(Number(v));
   let idxTerakhir = -1;
-  (nilaiFathurrahman || []).forEach((v, i) => {
-    if (v !== '' && v !== null && v !== undefined && !isNaN(Number(v))) idxTerakhir = i;
-  });
+  (nilaiFathurrahman || []).forEach((v, i) => { if (ada(v)) idxTerakhir = i; });
   if (idxTerakhir < 0) return ''; // belum ada nilai sama sekali — biar pakai catatan guru
 
-  const materi = MATERI_FATHURRAHMAN[idxTerakhir + 1] || '';
+  const target = indexCheckpoint(semester, jenisLap) + 1;   // bagian target (1-4)
+  const bagianTerakhir = idxTerakhir + 1;
   const periode = jenisLap === 'akhir' ? 'akhir semester' : 'tengah semester';
-  const predikat = predikatDariNilai(nilaiFathurrahman[idxTerakhir]);
 
-  // Dianggap BELUM ADA KEMAJUAN kalau nilainya di bawah KKM (predikat tidak
-  // keluar), ATAU belum ada bagian baru yang dinilai pada checkpoint ini.
-  const belumMaju = predikat === '-' || idxTerakhir < indexCheckpoint(semester, jenisLap);
-  if (belumMaju) {
+  // Bagian yang diukur = bagian terakhir yang dinilai, tetapi paling jauh sampai
+  // bagian target (kalau sudah melewati target, yang dinilai tetap bagian target).
+  let iUkur = Math.min(bagianTerakhir, target) - 1;
+  if (!ada(nilaiFathurrahman[iUkur])) iUkur = idxTerakhir;
+  const predikat = predikatDariNilai(nilaiFathurrahman[iUkur]);
+  const materi = MATERI_FATHURRAHMAN[iUkur + 1] || '';
+
+  // Nilai di bawah KKM = belum tuntas.
+  if (predikat === '-') {
     return `Alhamdulillah, Ananda ${namaSiswa} telah berusaha mencapai target pada ${periode} ini, namun masih perlu bimbingan dalam ${materi}.`;
   }
   const mutu = { A: 'sangat baik', B: 'baik', C: 'cukup' }[predikat];
-  if (predikat === 'A') {
-    return `Alhamdulillah, Ananda ${namaSiswa} dapat melampaui target ${periode} ini, yaitu ${mutu} dalam ${materi}.`;
+  if (bagianTerakhir < target) {
+    return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai sebagian target pada ${periode} ini, yaitu ${mutu} dalam ${materi}.`;
   }
-  return `Alhamdulillah, Ananda ${namaSiswa} dapat mencapai target ${periode} ini, yaitu ${mutu} dalam ${materi}.`;
+  if (bagianTerakhir === target) {
+    return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai target yang sudah di tentukan pada semester ini, yaitu ${mutu} dalam ${materi}.`;
+  }
+  return `Alhamdulillah, Ananda ${namaSiswa} telah mencapai target yang sudah di tentukan pada ${periode} ini, yaitu ${mutu} sebagaimana yang tercantum pada tabel nilai.`;
+}
+
+// Kelas 1 yang sudah melewati Fathurrahman dan masuk Tahsin surah = MELEBIHI
+// target. Disebut sampai surah terjauh (urutan belajar 114 → 78) yang sudah
+// tuntas (predikat keluar).
+function deskripsiKelas1Tahsin(namaSiswa, rataSurah) {
+  let terjauh = null;
+  URUTAN_TAHSIN.forEach(([nm, no]) => { if (predikatDariNilai(rataSurah(no)) !== '-') terjauh = nm; });
+  if (!terjauh) return '';
+  return `Alhamdulillah, Ananda ${namaSiswa} telah melebihi target pada semester ini, yaitu tahsin sampai ${terjauh} sebagaimana yang tercantum pada tabel nilai.`;
 }
 
 // ── Catatan Perkembangan Tahfizhul Qur'an untuk siswa tahap TAHSIN ──
@@ -1541,7 +1563,10 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
     catatanTahfizh = deskripsiFathurrahman(siswa.nama, sum.nilai, semester, jenisLap);
   }
   // Siswa tahap TAHSIN: diukur terhadap target surah yang ditentukan TU.
-  if (tahap === 'tahsin') {
+  if (tahap === 'tahsin' && parseInt((String(kelas || '').match(/\d+/) || [0])[0], 10) === 1) {
+    // Kelas 1 yang sudah sampai Tahsin surah → melebihi target semester.
+    catatanTahfizh = deskripsiKelas1Tahsin(siswa.nama, rataSurah);
+  } else if (tahap === 'tahsin') {
     const rentang = rentangTarget(targetTahsinKelas.awal, targetTahsinKelas.akhir);
     const sudahTercapai = (no) => predikatDariNilai(rataSurah(no)) !== '-';
     catatanTahfizh = deskripsiTahsin(siswa.nama, rentang, sudahTercapai, jenisLap);
