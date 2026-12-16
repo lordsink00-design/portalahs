@@ -632,7 +632,7 @@ const KOP_BASE64 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAB9AAAAFhCAIAAA
 const PREDIKAT_A = 91.6, PREDIKAT_B = 83.3, PREDIKAT_C = 75;
 // Penanda versi file yang sedang dimuat browser (tampil di baris info rapor),
 // supaya jelas file lama atau baru yang terbuka.
-const VERSI_HALAMAN = '16-Des-2026 20.00 (aturan sebagian/tercapai/melebihi)';
+const VERSI_HALAMAN = '17-Des-2026 08.00 (pilihan tahap tabel per siswa)';
 const KKM_TAHFIZH = 75; // ambang tuntas Tahsin per surah (sama dgn modul Tahfizh)
 
 // 37 surah Juz 30, urutan & ejaan PERSIS mengikuti format rapor sekolah
@@ -1111,8 +1111,10 @@ async function tampilkanRapor() {
       if (row) waliKelas = row[iNama] || '';
     } catch (e) { console.warn('Wali kelas tidak terbaca:', e.message); }
 
+    await muatOverride(); // dimuat lebih dulu: berisi juga pilihan "Tahap tabel" per siswa
     const halaman = daftar.map(siswa => {
-      const d = susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, hadist, petaSumatif, waliKelas, pilihanHadist, nilaiTPHadist, pilihanDoa, nilaiItqon, targetTahsinKelas, targetTasmiKelas });
+      const tahapPaksa = (OVERRIDE[String(siswa.nis).trim()] || {}).__tahap || '';
+      const d = susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, hadist, petaSumatif, waliKelas, pilihanHadist, nilaiTPHadist, pilihanDoa, nilaiItqon, targetTahsinKelas, targetTasmiKelas, tahapPaksa });
       DATA_SISWA[String(siswa.nis).trim()] = d; // disimpan agar tabel bisa dirender ulang saat juz diganti
       return `<div class="rapor-sheet" data-nis="${siswa.nis}" data-nama="${String(siswa.nama).replace(/"/g, '&quot;')}">${renderRapor(d)}</div>`;
     }).join('');
@@ -1130,7 +1132,6 @@ async function tampilkanRapor() {
     document.querySelectorAll('#rapor-container .rapor-sheet [data-f]').forEach(el => {
       el.dataset.asli = el.innerHTML.trim();
     });
-    await muatOverride();
     segarkanGrid();        // blok Fathurrahman menyesuaikan isian manual TU
     terapkanOverride();
     pasangSimpanOtomatis();
@@ -1493,7 +1494,7 @@ async function ambilNilaiItqon(kelas) {
 }
 
 // Susun seluruh data satu siswa dari sheet yang sudah dibaca sekali di atas.
-function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, hadist, petaSumatif, waliKelas, pilihanHadist, nilaiTPHadist, pilihanDoa, nilaiItqon, targetTahsinKelas, targetTasmiKelas }) {
+function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, hadist, petaSumatif, waliKelas, pilihanHadist, nilaiTPHadist, pilihanDoa, nilaiItqon, targetTahsinKelas, targetTasmiKelas, tahapPaksa }) {
   const nis = siswa.nis;
   const sum = petaSumatif[nis] || { nilai: ['', '', '', ''], catatan: { ganjil: {}, genap: {} } };
   const fathurrahman = sum.nilai.map(predikatDariNilai);
@@ -1550,6 +1551,9 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
   else if (adaTahsin) tahap = 'tahsin';
 
   const JUDUL_TAHAP = { fathurrahman: "AL-QUR'AN", tahsin: "TAHSIN AL-QUR'AN", tasmi: "HAFALAN AL-QUR'AN" };
+  // Pilihan TU (per siswa) menggantikan tahap otomatis bila diisi.
+  const tahapOtomatis = tahap;
+  if (tahapPaksa && JUDUL_TAHAP[tahapPaksa]) tahap = tahapPaksa;
   const judulAlquran = JUDUL_TAHAP[tahap];
   const rataSurah = (no) => {
     if (tahap === 'fathurrahman') return ''; // masih Fathurrahman — kolom dikosongkan
@@ -1664,7 +1668,7 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
     .map(no => ({ no, nilai: Number(rataDari(sumberTahap, no)) }));
   const diag = { abaikan: DIAG_SURAH, rendah: surahRendah, jumlahSurah: Object.keys(sumberTahap).length };
   const rataTahsin = no => rataDari(nilaiTahsin, no), rataSetoran = no => rataDari(nilaiSetoran, no);
-  return { siswa, kelas, ta, semester, fathurrahman, rataSurah, rataTahsin, rataSetoran, judulAlquran, tahap, catatanTahfizh, daftarHadist, catatanHadist, daftarDoa, waliKelas, diag };
+  return { siswa, kelas, ta, semester, fathurrahman, rataSurah, rataTahsin, rataSetoran, judulAlquran, tahap, catatanTahfizh, daftarHadist, catatanHadist, daftarDoa, waliKelas, diag, tahapOtomatis, tahapPaksa: tahapPaksa || '' };
 }
 
 
@@ -1749,6 +1753,22 @@ async function simpanOverride(sheet) {
 
 // Buang isian manual TU yang menahan data modul (surah, Fathurrahman, judul) untuk
 // satu siswa, supaya rapor kembali 100% mengikuti data terbaru dari guru.
+// TU memilih tahap tabel Al-Qur'an siswa secara manual ('' = otomatis dari data guru).
+async function gantiTahap(selectEl, nis) {
+  const data = Object.assign({}, OVERRIDE[nis] || {});
+  if (selectEl.value) data.__tahap = selectEl.value; else delete data.__tahap;
+  OVERRIDE[nis] = data;
+  const sheet = document.querySelector(`#rapor-container .rapor-sheet[data-nis="${nis}"]`);
+  try {
+    const res = await fetch(ARSIP_RAPOR_API_URL, { method: 'POST', body: JSON.stringify({
+      action: 'override_simpan', kunci: kunciPeriode(), nis, nama: sheet ? sheet.dataset.nama || '' : '', oleh: sesiNama, data,
+    })});
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || 'gagal');
+  } catch (e) { alert('Pilihan tahap gagal disimpan: ' + e.message); return; }
+  await tampilkanRapor();
+}
+
 async function hapusIsianManual(nis) {
   if (!confirm('Hapus isian manual TU untuk tabel Al-Qur\'an siswa ini?\nRapor akan kembali mengikuti data guru (modul Tahfizh).')) return;
   const data = Object.assign({}, OVERRIDE[nis] || {});
@@ -2003,7 +2023,14 @@ function barisSurah(idx, juz) {
 function pilihJuzHtml(d) {
   const nis = String(d.siswa.nis).trim();
   const juz = juzAktif(nis);
-  return `<span class="pilih-juz no-print">Daftar surah:
+  const NAMA_TAHAP = { fathurrahman: 'Fathurrahman', tahsin: 'Tahsin', tasmi: 'Hafalan' };
+  const pt = d.tahapPaksa || '';
+  const pilihTahap = `Tahap tabel:
+      <select onchange="gantiTahap(this, '${nis}')" title="Otomatis mengikuti data guru. Pilih manual bila siswa harus ditampilkan pada tahap tertentu.">
+        <option value="" ${pt === '' ? 'selected' : ''}>Otomatis (${NAMA_TAHAP[d.tahapOtomatis] || ''})</option>
+        ${Object.keys(NAMA_TAHAP).map(k => `<option value="${k}" ${pt === k ? 'selected' : ''}>${NAMA_TAHAP[k]}</option>`).join('')}
+      </select> &nbsp;`;
+  return `<span class="pilih-juz no-print">${pilihTahap}Daftar surah:
       <select onchange="gantiJuz(this, '${nis}')">
         ${JUZ_TERSEDIA.map(j => `<option value="${j}" ${j === juz ? 'selected' : ''}>${LABEL_JUZ[j] || ('Juz ' + j)}</option>`).join('')}
       </select></span>`;
@@ -2065,6 +2092,7 @@ function deskripsiTargetKelas(sheet) {
   const tingkat = parseInt(String(d.kelas).match(/\d+/) || [0], 10);
   const base = TARGET_TAHFIZH[tingkat];
   if (!base) return '';
+  if (d.tahapPaksa === 'fathurrahman') return ''; // TU menetapkan siswa masih Fathurrahman — pakai kalimat Fathurrahman
 
   const nama = d.siswa.nama;
   const periode = document.getElementById('f-jenis').value === 'akhir' ? 'akhir semester' : 'tengah semester';
@@ -2175,7 +2203,7 @@ function bangunGridSurah(d) {
   // belum ada satu pun nilai surah. Pengecekan tidak cukup mengandalkan tahap
   // dari database, sebab TU sering mengisi nilai Tahsin/Tasmi langsung di
   // rapor; isian manual itu pun harus membuat blok Fathurrahman hilang.
-  const tampilFath = d.tahap === 'fathurrahman' && !adaIsianSurah(d, juz);
+  const tampilFath = d.tahap === 'fathurrahman' && (d.tahapPaksa === 'fathurrahman' || !adaIsianSurah(d, juz));
   // Tanpa blok Fathurrahman, kolom 1 ikut memuat surah sebanyak kolom lain.
   const diKolom1 = tampilFath ? Math.min(4, daftar.length) : Math.ceil(daftar.length / 4);
   const sisa = daftar.length - diKolom1;
