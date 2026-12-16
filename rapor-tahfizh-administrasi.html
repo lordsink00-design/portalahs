@@ -893,11 +893,19 @@ async function fetchGViz(sheetName, label, ssId) {
   if (s < 0) throw new Error(`Respons "${label}" tidak valid`);
   const obj = JSON.parse(txt.slice(s, e + 1));
   if (obj.status === 'error' || !obj.table) throw new Error(`Sheet "${label}" kosong / tidak ditemukan`);
-  const cols = obj.table.cols.map(c => (c.label || c.id || '').trim());
-  const rows = (obj.table.rows || []).map(r => (r.c || []).map(cell => {
+  let cols = obj.table.cols.map(c => (c.label || '').trim());
+  let rows = (obj.table.rows || []).map(r => (r.c || []).map(cell => {
     if (!cell || cell.v == null) return '';
     return String(cell.f != null ? cell.f : cell.v).trim();
   }));
+  // GViz kadang GAGAL mengenali baris judul (mis. sheet yang kolomnya hampir
+  // semua teks atau yang kolom angkanya masih kosong): semua label kosong dan
+  // kolom diberi nama A, B, C… sedangkan baris judul ikut jadi data. Kalau itu
+  // terjadi, baris pertama dijadikan judul kolom.
+  if (cols.length && cols.every(c => !c) && rows.length) {
+    cols = rows[0].map(v => String(v || '').trim());
+    rows = rows.slice(1);
+  }
   return { cols, rows };
 }
 // Sheet yang belum ada (mis. TAHSIN di tahun ajaran baru) bukan error — cukup
