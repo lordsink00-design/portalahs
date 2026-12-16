@@ -137,11 +137,11 @@
     .sidebar, .main > .page-head, .main > .card:not(.rapor-card), .no-print { display: none !important; }
     .main { margin-left: 0; padding: 0; }
     .rapor-card { box-shadow: none; padding: 0; margin: 0; background: transparent; border-radius: 0; }
-    /* Lebar lembar dibatasi 174 mm dan diratakan di tengah. Kalau browser/printer
+    /* Lebar lembar dibatasi 180 mm dan diratakan di tengah. Kalau browser/printer
        memakai margin sendiri yang lebih besar dari @page, lembar otomatis
-       menyempit (tidak terpotong); kalau margin lebih kecil, tetap 174 mm. */
+       menyempit (tidak terpotong); kalau margin lebih kecil, tetap 180 mm. */
     html, body { width: 100%; max-width: 100%; overflow: visible; }
-    .rapor-sheet { width: auto; max-width: 174mm; box-sizing: border-box; min-height: auto; margin: 0 auto; padding: 0; box-shadow: none; page-break-after: always; overflow: visible; }
+    .rapor-sheet { width: auto; max-width: 180mm; box-sizing: border-box; min-height: auto; margin: 0 auto; padding: 0; box-shadow: none; page-break-after: always; overflow: visible; }
     .catatan-teks { box-sizing: border-box; }
     .rapor-sheet:last-child { page-break-after: auto; }
     .catatan-teks, .inp-inline { background: transparent !important; }
