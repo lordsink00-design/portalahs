@@ -903,6 +903,10 @@ async function fetchGViz(sheetName, label, ssId) {
   let cols = obj.table.cols.map(c => { const l = (c.label || '').trim(); return (l && l !== c.id) ? l : ''; });
   let rows = (obj.table.rows || []).map(r => (r.c || []).map(cell => {
     if (!cell || cell.v == null) return '';
+    // ANGKA diambil dari nilai mentahnya (cell.v), BUKAN teks berformat (cell.f).
+    // Spreadsheet berlokal Indonesia memformat 86.7 menjadi "86,7" — koma itu
+    // tidak terbaca sebagai angka sehingga nilai surah "hilang" dari rapor.
+    if (typeof cell.v === 'number') return String(cell.v);
     return String(cell.f != null ? cell.f : cell.v).trim();
   }));
   // GViz kadang GAGAL mengenali baris judul (mis. sheet yang kolomnya hampir
@@ -942,6 +946,13 @@ async function fetchGVizAman(sheetName, label, ssId, kolomPenanda) {
   }
   STATUS_SHEET[label] = { ok: true, nama: sheetName, info: `terbaca, ${hasil.rows.length} baris`, hasil };
   return hasil;
+}
+
+// Pembulatan baku: pecahan 0,5 ke atas naik (86,5 → 87; 86,4 → 86). Tambahan
+// 1e-9 menjaga angka seperti 74,5 yang di komputer tersimpan 74,4999999….
+function bulatBaku(n) {
+  if (n === '' || n === null || n === undefined || isNaN(Number(n))) return n;
+  return Math.floor(Number(n) + 0.5 + 1e-9);
 }
 
 function predikatDariNilai(nilai) {
@@ -1116,6 +1127,7 @@ async function tampilkanRapor() {
     terapkanOverride();
     pasangSimpanOtomatis();
     perbaruiSemuaCatatan();
+    tampilkanPeringatanData(false);
   } catch (e) {
     alert('Gagal menyusun rapor: ' + e.message);
   } finally {
@@ -1167,7 +1179,7 @@ async function ambilSumatifSekelas(daftarNis, kelas) {
     // Remidi menang kalau sudah diisi (nilai asli di bawah KKM).
     const pilih = (a, b) => {
       const rb = angkaSumatif(b);
-      return rb !== '' ? rb : angkaSumatif(a);
+      return bulatBaku(rb !== '' ? rb : angkaSumatif(a));
     };
     daftarNis.forEach(n => {
       const d = data[String(n).trim()];
@@ -1214,6 +1226,16 @@ function tampilkanPeringatanData(dariArsip) {
       });
     }
   }
+  if (!dariArsip) {
+    const daftarOv = [];
+    document.querySelectorAll('#rapor-container .rapor-sheet').forEach(sh => {
+      const nis = String(sh.dataset.nis || '').trim();
+      const o = OVERRIDE[nis] || {};
+      const n = Object.keys(o).filter(k => /^(surah-nilai|fath-nilai|surah-nama|fath-nama|judul-fath|judul-quran)/.test(k)).length;
+      if (n) daftarOv.push(`${esc(sh.dataset.nama || nis)} (${n} sel) <a href="#" onclick="hapusIsianManual('${esc(nis)}');return false" style="color:#b91c1c">[hapus → ikut data guru]</a>`);
+    });
+    if (daftarOv.length) msg.push(`<b>✎ Ada isian manual TU pada tabel Al-Qur'an yang menimpa data guru:</b> ${daftarOv.join(' · ')}. Isian ini membuat tabel (termasuk blok Fathurrahman) tidak mengikuti data modul. Klik "hapus" kalau rapornya harus murni mengikuti data guru.`);
+  }
   if (!msg.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
   el.style.display = 'block';
   el.style.background = dariArsip ? '#fde8e8' : '#fff4e2';
@@ -1251,7 +1273,7 @@ function cekDataFathurrahman() {
   // 3) Per siswa
   h += `<b>Data per siswa</b> (Fathurrahman 1 = Mid Ganjil, 2 = UAS Ganjil, 3 = Mid Genap, 4 = UAS Genap)
     <table style="border-collapse:collapse;margin-top:6px;font-size:12px"><tr style="background:#fdf1c4">` +
-    ['NIS', 'Nama', 'Tahap di rapor', 'Baris Tahsin', 'Baris Setoran', 'F1', 'F2', 'F3', 'F4'].map(th).join('') + '</tr>';
+    ['NIS', 'Nama', 'Tahap di rapor', 'Baris Tahsin', 'Baris Setoran', 'Surah terbaca', 'Surah tak tampil (alasan)', 'Isian manual TU', 'F1', 'F2', 'F3', 'F4'].map(th).join('') + '</tr>';
   const hitung = (label, nis) => {
     const st = STATUS_SHEET[label];
     if (!st || !st.ok) return '<i>—</i>';
@@ -1264,7 +1286,16 @@ function cekDataFathurrahman() {
     const raw = SUMATIF_RAW[nis];
     const g = raw && raw.ganjil, p = raw && raw.genap;
     const f = (x, k, r) => !x ? '<i>kosong</i>' : kos(x[k]) + (x[r] != null && x[r] !== '' ? ' (remidi ' + esc(x[r]) + ')' : '');
+    const dg = dd.diag || { abaikan: { tahsin: [], setoran: [] }, rendah: [], jumlahSurah: 0 };
+    const namaSurah = no => { const x = SURAH_RAPOR.find(([, n]) => n === Number(no)); return x ? x[0].replace('Surah ', '') : 'No.' + no; };
+    const tak = [].concat(
+      dg.rendah.map(x => `${esc(namaSurah(x.no))}: ${x.nilai} (di bawah KKM ${KKM_TAHFIZH} → tampil "-")`),
+      dg.abaikan.tahsin.concat(dg.abaikan.setoran).map(x => `${esc(namaSurah(x.no))}: "${esc(x.mentah)}" (${x.alasan})`));
+    const ov = OVERRIDE[nis] || {};
+    const nOv = Object.keys(ov).filter(k => /^(surah-|fath-|judul-)/.test(k)).length;
+    const tombolOv = nOv ? ` <a href="#" onclick="hapusIsianManual('${esc(nis)}');return false" style="color:#b91c1c">[hapus → ikut data modul]</a>` : '';
     h += '<tr>' + [esc(nis), esc(sh.dataset.nama || ''), esc(dd.tahap || '?'), hitung('Tahsin', nis), hitung('Setoran', nis),
+      dg.jumlahSurah, tak.length ? tak.join('<br>') : '—', (nOv ? nOv + ' sel tersimpan' : 'tidak ada') + tombolOv,
       f(g, 'nilaiMid', 'remidiMid'), f(g, 'nilaiUas', 'remidiUas'), f(p, 'nilaiMid', 'remidiMid'), f(p, 'nilaiUas', 'remidiUas')].map(td).join('') + '</tr>';
   });
   h += `</table><div style="margin-top:8px;line-height:1.5">
@@ -1437,7 +1468,8 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
   const sum = petaSumatif[nis] || { nilai: ['', '', '', ''], catatan: { ganjil: {}, genap: {} } };
   const fathurrahman = sum.nilai.map(predikatDariNilai);
 
-  const kumpulkanNilaiSurah = (src) => {
+  const DIAG_SURAH = { tahsin: [], setoran: [] }; // baris siswa ini yang TIDAK terpakai (untuk panel Cek Data)
+  const kumpulkanNilaiSurah = (src, jenisDiag) => {
     const out = {};
     if (!src.cols.length) return out;
     const iNIS = colIdx(src.cols, 'NIS'), iNo = colIdx(src.cols, 'NO SURAH');
@@ -1446,16 +1478,16 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
     src.rows.forEach(r => {
       if (String(r[iNIS]).trim() !== String(nis).trim()) return;
       const no = Number(r[iNo]);
-      const nilai = r[iNilai];
-      if (!no || nilai === '' || nilai === null || isNaN(Number(nilai))) return;
+      const nilai = angkaSumatif(r[iNilai]); // toleran: "86,7" / " 90 " → angka
+      if (!no || nilai === '') { DIAG_SURAH[jenisDiag].push({ no: no || r[iNo], mentah: r[iNilai], alasan: 'nilai kosong/tidak terbaca' }); return; }
       const blok = (iBlok >= 0 ? String(r[iBlok] || '').trim() : '') || '(tanpa blok)';
       if (!out[no]) out[no] = {};
-      out[no][blok] = Number(nilai); // baris lebih baru menimpa yang lama
+      out[no][blok] = nilai; // baris lebih baru menimpa yang lama
     });
     return out;
   };
-  const nilaiSetoran = kumpulkanNilaiSurah(setoran);
-  const nilaiTahsin = kumpulkanNilaiSurah(tahsin);
+  const nilaiSetoran = kumpulkanNilaiSurah(setoran, 'setoran');
+  const nilaiTahsin = kumpulkanNilaiSurah(tahsin, 'tahsin');
   // Nilai satu surah. Bila guru sudah memberi nilai "Rabt" — yaitu uji satu
   // surah PENUH yang menggabungkan seluruh warna — nilai itulah yang dipakai,
   // menggantikan rata-rata per blok warna. Sebab Rabt adalah penilaian akhir
@@ -1464,10 +1496,10 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
     const sumber = peta[no];
     if (!sumber) return '';
     const kunciRabt = Object.keys(sumber).find(k => /^rabt\b/i.test(k.trim()));
-    if (kunciRabt) return sumber[kunciRabt];
+    if (kunciRabt) return bulatBaku(sumber[kunciRabt]);
     const arr = Object.values(sumber);
     if (!arr.length) return '';
-    return arr.reduce((a, b) => a + b, 0) / arr.length;
+    return bulatBaku(arr.reduce((a, b) => a + b, 0) / arr.length);
   };
   // ── TAHAP siswa menentukan judul kolom & sumber nilainya ──
   //  1. Masih Fathurrahman  → belum ada data Tahsin/Setoran sama sekali.
@@ -1552,7 +1584,7 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
     // sudah tersimpan di sheet hafalan dipakai sebagai cadangan.
     const dariTP = ((nilaiTPHadist || {})[no] || {})[String(nis).trim()];
     const nilai = (dariTP !== undefined) ? dariTP : nilaiPerHadist[no];
-    return { ke: no, judul: h ? h.judul : '', nilai: (nilai === undefined ? null : nilai) };
+    return { ke: no, judul: h ? h.judul : '', nilai: (nilai === undefined ? null : bulatBaku(nilai)) };
   });
 
   // Bagian C — tiap baris: materi yang dipilih TU + predikat siswa ini untuk
@@ -1575,7 +1607,7 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
     return {
       judul: item ? (item.judul || '') : '',
       jenis: komp === 'doa' ? "Do'a" : 'Dzikir',
-      nilai: (ef === null || ef === undefined || ef === '') ? null : Number(ef),
+      nilai: (ef === null || ef === undefined || ef === '') ? null : bulatBaku(ef),
     };
   });
 
@@ -1584,7 +1616,13 @@ function susunDataSiswa({ siswa, kelas, ta, semester, setoran, tahsin, summary, 
   const catatanHadistOtomatis = deskripsiHadits(siswa.nama, daftarHadist);
   if (catatanHadistOtomatis) catatanHadist = catatanHadistOtomatis;
 
-  return { siswa, kelas, ta, semester, fathurrahman, rataSurah, judulAlquran, tahap, catatanTahfizh, daftarHadist, catatanHadist, daftarDoa, waliKelas };
+  // Surah yang ADA di sheet tapi nilainya di bawah KKM (tampil "-" di rapor)
+  const sumberTahap = tahap === 'tasmi' ? nilaiSetoran : nilaiTahsin;
+  const surahRendah = Object.keys(sumberTahap).map(Number)
+    .filter(no => { const v = rataDari(sumberTahap, no); return v !== '' && Number(v) < KKM_TAHFIZH; })
+    .map(no => ({ no, nilai: Number(rataDari(sumberTahap, no)) }));
+  const diag = { abaikan: DIAG_SURAH, rendah: surahRendah, jumlahSurah: Object.keys(sumberTahap).length };
+  return { siswa, kelas, ta, semester, fathurrahman, rataSurah, judulAlquran, tahap, catatanTahfizh, daftarHadist, catatanHadist, daftarDoa, waliKelas, diag };
 }
 
 
@@ -1611,8 +1649,15 @@ function terapkanOverride() {
     const o = OVERRIDE[String(sheet.dataset.nis || '').trim()];
     if (!o) return;
     Object.keys(o).forEach(f => {
+      if (f.startsWith('__asli__')) return;
       const el = sheet.querySelector(`[data-f="${f}"]`);
-      if (el) el.innerHTML = o[f];
+      if (!el) return;
+      // Isian TU dibuat saat data sistem bernilai X. Kalau sekarang data sistem
+      // sudah BERBEDA (guru menginput/mengubah nilai sesudahnya), isian lama itu
+      // basi dan tidak dipakai — rapor mengikuti data guru terbaru (realtime).
+      const penanda = o['__asli__' + f];
+      if (penanda !== undefined && String(penanda).trim() !== String(el.dataset.asli || '').trim()) return;
+      el.innerHTML = o[f];
     });
   });
 }
@@ -1646,8 +1691,8 @@ async function simpanOverride(sheet) {
   sheet.querySelectorAll('[data-f]').forEach(el => {
     const asli = el.dataset.asli !== undefined ? el.dataset.asli : '';
     const kini = el.innerHTML.trim();
-    if (kini !== asli.trim()) data[el.dataset.f] = kini;
-    else delete data[el.dataset.f]; // kembali sama dengan data sistem → tak perlu disimpan
+    if (kini !== asli.trim()) { data[el.dataset.f] = kini; data['__asli__' + el.dataset.f] = asli.trim(); }
+    else { delete data[el.dataset.f]; delete data['__asli__' + el.dataset.f]; } // kembali sama dengan data sistem → tak perlu disimpan
   });
   OVERRIDE[nis] = data;
   try {
@@ -1658,6 +1703,24 @@ async function simpanOverride(sheet) {
     const json = await res.json();
     tandaiSimpan(json.ok ? 'tersimpan' : 'gagal');
   } catch (e) { tandaiSimpan('gagal'); }
+}
+
+// Buang isian manual TU yang menahan data modul (surah, Fathurrahman, judul) untuk
+// satu siswa, supaya rapor kembali 100% mengikuti data terbaru dari guru.
+async function hapusIsianManual(nis) {
+  if (!confirm('Hapus isian manual TU untuk tabel Al-Qur\'an siswa ini?\nRapor akan kembali mengikuti data guru (modul Tahfizh).')) return;
+  const data = Object.assign({}, OVERRIDE[nis] || {});
+  Object.keys(data).forEach(k => { if (/^(surah-|fath-|judul-)/.test(k)) delete data[k]; });
+  OVERRIDE[nis] = data;
+  try {
+    const res = await fetch(ARSIP_RAPOR_API_URL, { method: 'POST', body: JSON.stringify({
+      action: 'override_simpan', kunci: kunciPeriode(), nis, nama: '', oleh: sesiNama, data,
+    })});
+    const json = await res.json();
+    if (!json.ok) throw new Error(json.error || 'gagal');
+  } catch (e) { alert('Gagal menghapus isian manual: ' + e.message); return; }
+  document.getElementById('diag-fath').style.display = 'none';
+  await tampilkanRapor();
 }
 
 function tandaiSimpan(status) {
@@ -2027,7 +2090,7 @@ function adaIsianSurah(d, juz) {
   // b) isian manual TU yang tersimpan
   const o = OVERRIDE[String(d.siswa.nis).trim()] || {};
   return Object.keys(o).some(k => {
-    if (!k.startsWith('surah-nilai-')) return false;
+    if (!k.startsWith('surah-nilai-') || k.startsWith('__asli__')) return false;
     const v = String(o[k] || '').trim();
     return v && v !== '-' && v !== '—';
   });
