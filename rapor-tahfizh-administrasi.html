@@ -893,7 +893,9 @@ async function fetchGViz(sheetName, label, ssId) {
   if (s < 0) throw new Error(`Respons "${label}" tidak valid`);
   const obj = JSON.parse(txt.slice(s, e + 1));
   if (obj.status === 'error' || !obj.table) throw new Error(`Sheet "${label}" kosong / tidak ditemukan`);
-  let cols = obj.table.cols.map(c => (c.label || '').trim());
+  // Label yang kosong, atau sama dengan huruf kolomnya (A, B, C…), berarti GViz
+  // tidak mengenali baris judul.
+  let cols = obj.table.cols.map(c => { const l = (c.label || '').trim(); return (l && l !== c.id) ? l : ''; });
   let rows = (obj.table.rows || []).map(r => (r.c || []).map(cell => {
     if (!cell || cell.v == null) return '';
     return String(cell.f != null ? cell.f : cell.v).trim();
@@ -1196,8 +1198,16 @@ function tampilkanPeringatanData(dariArsip) {
   if (dariArsip) {
     msg.push(`<b>🔒 Rapor ini diambil dari ARSIP terkunci (${esc(ARSIP_AKTIF.tanggalKunci || '')}).</b> Nilai yang diinput guru setelah tanggal itu tidak akan muncul. Pilih 1 siswa lalu klik <b>✎ Sunting Rapor Siswa Ini</b>, atau klik <b>🔓 Buka Kunci</b>, agar rapor dihitung ulang dari data terbaru.`);
   } else {
-    Object.keys(STATUS_SHEET).forEach(l => { const st = STATUS_SHEET[l]; if (!st.ok) msg.push(`<b>⚠️ Sheet ${esc(l)} tidak terbaca</b> (${esc(st.nama)}): ${esc(st.info)}`); });
+    // Sheet "Hadist" (hafalan) hanya CADANGAN — sumber utama nilai Bagian B adalah
+    // Nilai TP Hadist — jadi kalau sheet itu tak terbaca tidak perlu diperingatkan.
+    Object.keys(STATUS_SHEET).forEach(l => { const st = STATUS_SHEET[l]; if (!st.ok && l !== 'Hadist') msg.push(`<b>⚠️ Sheet ${esc(l)} tidak terbaca</b> (${esc(st.nama)}): ${esc(st.info)}`); });
     if (SUMATIF_ERR) msg.push(`<b>⚠️ Nilai Sumatif/Fathurrahman gagal dibaca:</b> ${esc(SUMATIF_ERR)}`);
+    if (TP_HADIST_ERR) msg.push(`<b>⚠️ Nilai TP Hadits gagal dibaca:</b> ${esc(TP_HADIST_ERR)}`);
+    else {
+      hadistTerpilih().filter(Boolean).forEach(no => {
+        if (!Object.keys(TP_HADIST_RAW[no] || {}).length) msg.push(`<b>ℹ️ Hadits ke-${no} belum punya Nilai TP</b> untuk kelas ini, jadi nilainya kosong. Pastikan di halaman Nilai TP Hadist ada TP bertuliskan "Hadits Ke ${no} — judul" dan nilainya sudah diisi.`);
+      });
+    }
   }
   if (!msg.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
   el.style.display = 'block';
@@ -1370,8 +1380,10 @@ function deskripsiHadits(namaSiswa, daftarHadist) {
 // Nilai TP Hadist sekelas → { <no_hadist>: { <nis>: nilai } }.
 // Teks TP berformat "Hadits Ke N — Judul" (dipilih dari dropdown di halaman
 // Nilai TP Hadist), jadi nomor hadistnya diambil dari teks itu.
+let TP_HADIST_RAW = {}, TP_HADIST_ERR = '';
 async function ambilNilaiTPHadist(kelas) {
   const out = {};
+  TP_HADIST_RAW = out; TP_HADIST_ERR = '';
   if (!NILAI_HADIST_API_URL) return out;
   try {
     const res = await fetch(`${NILAI_HADIST_API_URL}?action=tp_riwayat&kelas=${encodeURIComponent(kelas)}`);
@@ -1389,6 +1401,7 @@ async function ambilNilaiTPHadist(kelas) {
       });
     });
   } catch (e) {
+    TP_HADIST_ERR = e.message || String(e);
     console.warn('Nilai TP Hadist tidak terbaca:', e.message);
   }
   return out;
