@@ -846,7 +846,12 @@ function judulInggris(teks) {
 }
 // Gabungkan frasa item: kalimat kompetensi biasa + (bila ada) satu frasa untuk judul materi.
 function frasaItem(daftar) {
-  const biasa = daftar.filter(i => !i.judul).map(i => frasaTP(i.teks)).filter(Boolean);
+  // TP Hadits berupa judul hadits ("Hadits Ke 3 — …"); diberi kata sambung "menghafal"
+  // supaya tersambung dengan "… baik dalam menghafal hadits Ke 3 — …".
+  const biasa = daftar.filter(i => !i.judul).map(i => {
+    const f = frasaTP(i.teks);
+    return (f && i.hadist && !/^menghafal\b/i.test(f)) ? 'menghafal ' + f : f;
+  }).filter(Boolean);
   const judul = daftar.filter(i => i.judul).map(i => `“${i.judul}”`);
   if (judul.length) biasa.push(`memahami dan menggunakan kosakata serta kalimat sederhana pada materi ${gabungKata(judul)}`);
   return biasa;
@@ -926,7 +931,7 @@ function barisPAI(nama, nilai, tp, tpHadist, kkm) {
   kunci.forEach(([k]) => {
     const list = k === 'hadist' ? tpHadist : tp[k];
     const { terbaik } = pilihTP(list);
-    if (terbaik) items.push({ teks: terbaik.teks, pred: predikatTP(terbaik.nilai, kkm[k]) });
+    if (terbaik) items.push({ teks: terbaik.teks, pred: predikatTP(terbaik.nilai, kkm[k]), hadist: k === 'hadist' });
   });
   return { na, desk: na > 0 ? susunDeskripsi(nama, items, null) : '', kurang: kunci.filter(([k]) => !(nilai[k] > 0)).map(k => k[1]) };
 }
@@ -1002,7 +1007,7 @@ function renderIKM(d) {
           <tr><td>Tanpa Keterangan</td><td>: <input class="inp-ikm" style="width:34px" value="${abs.alpa}"> hari</td></tr>
         </tbody></table>
       </div>
-      <div class="keputusan"><b><u>Keputusan:</u></b><div class="kp-box" contenteditable="true"></div></div>
+      ${semester === 'genap' ? '<div class="keputusan"><b><u>Keputusan:</u></b><div class="kp-box" contenteditable="true"></div></div>' : ''}
     </div>
     <div class="ttd">
       <div class="ttd-atas">
