@@ -242,6 +242,9 @@
   select.ubah:disabled { opacity:.5; }
   .btn-mini { border:none; background:#f3f0ff; color:#7c3aed; border-radius:7px; padding:4px 8px; font-size:11px; font-weight:700; cursor:pointer; }
   .btn-mini:disabled { opacity:.4; cursor:not-allowed; }
+  input.num { width:54px; padding:4px 5px; border:1.5px solid #e0e0e0; border-radius:7px; text-align:center; font-size:12.5px; font-weight:700; }
+  input.num:focus { border-color:#0d9488; outline:none; }
+  input.num:disabled { opacity:.5; }
   .toast { position:fixed; right:18px; bottom:18px; background:#065f46; color:#fff; padding:10px 16px; border-radius:10px; font-size:13px; display:none; z-index:99; }
   .toast.err { background:#b91c1c; }
   .print-area { display:none; }
@@ -264,7 +267,7 @@
 </style>
 <div class="main">
   <div class="page-title">Rekap Absensi Pengawas Ujian</div>
-  <div class="page-sub">Dipisah menjadi <b>Pengawas Tulis</b> (mapel selain Hadits, Tahfizh, Itqon) dan <b>Pengawas Lisan</b> (Hadits, Tahfizh, Itqon — Itqon diawasi wali kelas masing-masing). Status kehadiran bisa diubah langsung di tabel.</div>
+  <div class="page-sub">Dipisah menjadi <b>Pengawas Tulis</b> (mapel selain Hadits, Tahfizh, Itqon) dan <b>Pengawas Lisan</b> (Hadits, Tahfizh, Itqon — Itqon diawasi wali kelas masing-masing). Angka kehadiran bisa diubah langsung di tabel rekap.</div>
   <div class="card no-print">
     <div class="toolbar">
       <div class="filter-group"><label>Jadwal Ujian (arsip)</label><select id="pilih-arsip" style="min-width:330px" onchange="muat()"></select></div>
@@ -280,7 +283,7 @@
       <button class="btn-primary" onclick="cetak()">🖨️ Cetak Rekap</button>
       <button class="btn-primary" style="background:#15803d" onclick="unduhExcel()">⬇️ Unduh Excel (.xlsx)</button>
     </div>
-    <div class="hint">Ubah status di kolom <b>Status</b> (pilihan langsung) atau tombol <b>✏️ Catatan</b> pada baris guru yang lupa absen — tersimpan ke sistem dan ikut tampil di halaman Jadwal Ujian guru tersebut. Excel berisi lembar <b>Rekap per Guru</b> (rumus otomatis) dan <b>Detail Absensi</b>.</div>
+    <div class="hint">Ubah angka <b>Hadir / Izin / Sakit / Alfa</b> langsung di tabel (tersimpan otomatis), atau klik <b>✔ Hadirkan</b> untuk menandai semua tugas yang belum diisi guru sebagai Hadir. Penambahan diambil dari tugas yang belum diisi; pengurangan Izin/Sakit/Alfa kembali menjadi Hadir. Excel berisi lembar <b>Rekap per Guru</b> (rumus otomatis) dan <b>Detail Absensi</b> untuk diedit offline.</div>
   </div>
   <div class="card no-print"><div class="stats5" id="stats"></div><div id="isi-halaman"></div></div>
   <div class="toast" id="toast"></div>
@@ -375,51 +378,59 @@ function bangunBaris(data,absen){
   return out;
 }
 const kelasSt=s=>s==='BELUM DIISI'?'BELUM':s==='BELUM WAKTUNYA'?'NANTI':s;
-function tersaring(jenis){const g=$('f-guru').value,t=$('f-tampil').value;
-  return BARIS.filter(b=>(!jenis||b.jenis===jenis)&&(!g||b.guru===g)&&(!t||(t==='BELUM'?b.status==='BELUM DIISI':['IZIN','SAKIT','ALFA'].includes(b.status))));}
+function tersaring(jenis){const g=$('f-guru').value;return BARIS.filter(b=>(!jenis||b.jenis===jenis)&&(!g||b.guru===g));}
 function hitung(list){const c={total:list.length,HADIR:0,IZIN:0,SAKIT:0,ALFA:0,belum:0,nanti:0};
   list.forEach(b=>{if(['HADIR','IZIN','SAKIT','ALFA'].includes(b.status))c[b.status]++;else if(b.status==='BELUM DIISI')c.belum++;else if(b.status==='BELUM WAKTUNYA')c.nanti++;});return c;}
-function perGuru(list){const m={};list.forEach(b=>{(m[b.guru]=m[b.guru]||[]).push(b);});
-  return Object.keys(m).sort((a,b)=>a.localeCompare(b)).map(g=>({guru:g,...hitung(m[g])}));}
+function perGuru(list){const m={};list.forEach(b=>{(m[b.guru]=m[b.guru]||[]).push(b);});const t=$('f-tampil').value;
+  return Object.keys(m).sort((a,b)=>a.localeCompare(b)).map(g=>({guru:g,jenis:m[g][0].jenis,nip:(m[g].find(x=>x.nip)||{}).nip||'',...hitung(m[g])}))
+   .filter(r=>!t||(t==='BELUM'?r.belum>0:(r.IZIN+r.SAKIT+r.ALFA)>0));}
 const jenisAktif=()=>{const j=$('f-jenis').value;return j?[j]:['TULIS','LISAN'];};
 
-function tabelRekapHtml(pg){return `<thead><tr><th>NO</th><th class="l">NAMA GURU</th><th>TOTAL</th><th>HADIR</th><th>IZIN</th><th>SAKIT</th><th>ALFA</th><th>BELUM DIISI</th><th>BELUM WAKTUNYA</th></tr></thead><tbody>`+
-  (pg.length?pg.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="l">${esc(r.guru)}</td><td class="c">${r.total}</td><td class="c">${r.HADIR}</td><td class="c">${r.IZIN}</td><td class="c">${r.SAKIT}</td><td class="c">${r.ALFA}</td><td class="c">${r.belum}</td><td class="c">${r.nanti}</td></tr>`).join(''):'<tr><td colspan="9" class="empty-note">Tidak ada data.</td></tr>')+'</tbody>';}
-function tabelDetailHtml(list){return `<thead><tr><th>NO</th><th class="l">HARI / TANGGAL</th><th>WAKTU</th><th>KELAS</th><th class="l">MAPEL</th><th class="l">GURU PENGAWAS</th><th>STATUS KEHADIRAN</th><th class="l">CATATAN</th><th>AKSI</th></tr></thead><tbody>`+
-  (list.length?list.map((b,i)=>{const ix=BARIS.indexOf(b),bisa=!!b.nip&&!!KUNCI;
-    const opt=['HADIR','IZIN','SAKIT','ALFA'].map(v=>`<option value="${v}" ${b.status===v?'selected':''}>${v[0]+v.slice(1).toLowerCase()}</option>`).join('');
-    const kosong=['HADIR','IZIN','SAKIT','ALFA'].includes(b.status)?'':`<option value="" selected disabled>${esc(b.status==='BELUM DIISI'?'Belum diisi':'Belum waktunya')}</option>`;
-    return `<tr><td class="c">${i+1}</td><td class="l">${esc(b.tgl)}</td><td class="c">${esc(b.waktu)}</td><td class="c">${esc(b.kelas)}</td><td class="l">${esc(b.mapel)}</td><td class="l">${esc(b.guru)}</td>
-    <td class="c"><select class="ubah" ${bisa?'':'disabled title="NIP guru tidak ditemukan di sheet GURU"'} onchange="ubahStatus(${ix},this.value,this)">${kosong}${opt}</select></td>
-    <td class="l">${esc(b.catatan)}</td><td class="c"><button class="btn-mini" ${bisa?'':'disabled'} onclick="ubahCatatan(${ix})">✏️ Catatan</button></td></tr>`;}).join(''):'<tr><td colspan="9" class="empty-note">Tidak ada data untuk filter ini.</td></tr>')+'</tbody>';}
+function tabelRekapHtml(pg,j){const ST=[['HADIR','HADIR'],['IZIN','IZIN'],['SAKIT','SAKIT'],['ALFA','ALFA']];
+  return `<thead><tr><th>NO</th><th class="l">NAMA GURU</th><th>TOTAL</th><th>HADIR</th><th>IZIN</th><th>SAKIT</th><th>ALFA</th><th>BELUM DIISI</th><th>BELUM WAKTUNYA</th></tr></thead><tbody>`+
+  (pg.length?pg.map((r,i)=>{const bisa=!!r.nip&&!!KUNCI,maks=r.HADIR+r.IZIN+r.SAKIT+r.ALFA+r.belum;
+    const inp=ST.map(([k])=>`<td class="c"><input type="number" class="num" min="0" max="${maks}" value="${r[k]}" ${bisa?'':'disabled title="NIP guru tidak ditemukan di sheet GURU"'} data-g="${esc(r.guru)}" data-j="${j}" data-k="${k}" data-lama="${r[k]}" onchange="ubahJumlah(this)"></td>`).join('');
+    return `<tr><td class="c">${i+1}</td><td class="l">${esc(r.guru)}</td><td class="c">${r.total}</td>${inp}<td class="c">${r.belum?`<b style="color:#6d28d9">${r.belum}</b> <button class="btn-mini" ${bisa?'':'disabled'} onclick="hadirkanSemua('${esc(r.guru).replace(/'/g,"\\'")}','${j}')">✔ Hadirkan</button>`:'0'}</td><td class="c">${r.nanti}</td></tr>`;}).join(''):'<tr><td colspan="9" class="empty-note">Tidak ada data.</td></tr>')+'</tbody>';}
 function render(){
   const all=jenisAktif().flatMap(j=>tersaring(j)),c=hitung(all);
   $('stats').innerHTML=[['Total tugas',c.total,''],['Hadir',c.HADIR,'h'],['Izin',c.IZIN,'i'],['Sakit',c.SAKIT,'s'],['Alfa',c.ALFA,'a'],['Belum diisi',c.belum,'b']].map(([l,v,k])=>`<div class="stat"><div class="v ${k}">${v}</div><div class="l">${l}</div></div>`).join('');
   let h='';
-  jenisAktif().forEach(j=>{const list=tersaring(j);h+=`<div class="sec-h ${j.toLowerCase()}">Rekap ${NAMA_JENIS[j]}${j==='LISAN'?' <small style="font-weight:500;color:#888">(Hadits, Tahfizh, Itqon — Itqon: wali kelas)</small>':' <small style="font-weight:500;color:#888">(selain Hadits, Tahfizh, Itqon)</small>'}</div><div class="tbl-wrap"><table class="rekap">${tabelRekapHtml(perGuru(list))}</table></div>`;});
-  jenisAktif().forEach(j=>{const list=tersaring(j);h+=`<div class="sec-h ${j.toLowerCase()}">Detail ${NAMA_JENIS[j]}</div><div class="tbl-wrap"><table class="rekap">${tabelDetailHtml(list)}</table></div>`;});
+  jenisAktif().forEach(j=>{h+=`<div class="sec-h ${j.toLowerCase()}">Rekap ${NAMA_JENIS[j]}${j==='LISAN'?' <small style="font-weight:500;color:#888">(Hadits, Tahfizh, Itqon — Itqon: wali kelas)</small>':' <small style="font-weight:500;color:#888">(selain Hadits, Tahfizh, Itqon)</small>'}</div><div class="tbl-wrap"><table class="rekap">${tabelRekapHtml(perGuru(tersaring(j)),j)}</table></div>`;});
   $('isi-halaman').innerHTML=h;
 }
-async function simpanItem(b,status,catatan){
-  const ket=KET_JENIS[b.jenis],cat=String(catatan||'').replace(/\s*\(tidak ada di jadwal\)\s*$/,'').replace(/\s*\[diisi TU\]\s*$/,'').trim();
-  const final=(cat+' [diisi TU]').trim();
-  await api('POST',{action:'pengawas_simpan',kunci:KUNCI,nip:b.nip,nama:b.guru,items:[{tanggal:b.iso,waktu:b.waktu,kelas:b.kelas,mapel:b.mapel,keterangan:ket,status,catatan:final}]});
-  b.status=status;b.catatan=final;b.ada=true;}
-async function ubahStatus(ix,val,el){const b=BARIS[ix];if(!b||!val)return;const lama=b.status;el.disabled=true;
-  try{await simpanItem(b,val,b.catatan);toast('Tersimpan: '+b.guru+' → '+val);}catch(e){b.status=lama;toast('Gagal menyimpan: '+e.message,true);}
+// Edit langsung di tabel rekap: ubah angka Hadir/Izin/Sakit/Alfa seorang guru.
+// Penambahan diambil dari tugas yang BELUM DIISI (terlama dulu), lalu dari yang berstatus Hadir.
+// Pengurangan Izin/Sakit/Alfa dikembalikan ke Hadir. Hadir dikurangi lewat menambah Izin/Sakit/Alfa.
+const STATUS_ISI=['HADIR','IZIN','SAKIT','ALFA'];
+async function kirimPerubahan(nama,jenis,ubah){ // ubah: [{b,status}]
+  const nip=ubah[0].b.nip,items=ubah.map(({b,status})=>({tanggal:b.iso,waktu:b.waktu,kelas:b.kelas,mapel:b.mapel,keterangan:KET_JENIS[b.jenis],status,
+    catatan:(String(b.catatan||'').replace(/\s*\(tidak ada di jadwal\)\s*$/,'').replace(/\s*\[diisi TU\]\s*$/,'')+' [diisi TU]').trim()}));
+  await api('POST',{action:'pengawas_simpan',kunci:KUNCI,nip,nama,items});
+  ubah.forEach(({b,status},i)=>{b.status=status;b.catatan=items[i].catatan;b.ada=true;});}
+async function ubahJumlah(el){
+  const nama=el.dataset.g,j=el.dataset.j,k=el.dataset.k,lama=+el.dataset.lama,baru=Math.max(0,Math.floor(+el.value||0));
+  const tugas=BARIS.filter(b=>b.guru===nama&&b.jenis===j).sort((a,b)=>(a.iso+a.waktu).localeCompare(b.iso+b.waktu));
+  const d=baru-lama;if(!d){render();return;}
+  let ubah=[];
+  if(d>0){let sumber=tugas.filter(b=>b.status==='BELUM DIISI');
+    if(sumber.length<d&&k!=='HADIR')sumber=sumber.concat(tugas.filter(b=>b.status==='HADIR').reverse());
+    if(sumber.length<d){toast('Jumlah melebihi tugas yang tersedia ('+sumber.length+' bisa diubah).',true);render();return;}
+    ubah=sumber.slice(0,d).map(b=>({b,status:k}));}
+  else{if(k==='HADIR'){toast('Untuk mengurangi Hadir, tambahkan angka Izin / Sakit / Alfa.',true);render();return;}
+    ubah=tugas.filter(b=>b.status===k).reverse().slice(0,-d).map(b=>({b,status:'HADIR'}));}
+  el.disabled=true;
+  try{await kirimPerubahan(nama,j,ubah);toast('Tersimpan: '+nama+' — '+ubah.length+' tugas diperbarui.');}catch(e){toast('Gagal menyimpan: '+e.message,true);}
   render();}
-async function ubahCatatan(ix){const b=BARIS[ix];if(!b)return;
-  const awal=String(b.catatan||'').replace(/\s*\[diisi TU\]\s*$/,'').replace(/\s*\(tidak ada di jadwal\)\s*$/,'');
-  const t=prompt('Catatan untuk '+b.guru+' ('+b.tgl+', '+b.waktu+', '+b.kelas+'):',awal);if(t===null)return;
-  let st=b.status;if(!['HADIR','IZIN','SAKIT','ALFA'].includes(st)){st=prompt('Status kehadiran (HADIR / IZIN / SAKIT / ALFA):','HADIR');if(!st)return;st=st.trim().toUpperCase();if(!['HADIR','IZIN','SAKIT','ALFA'].includes(st)){alert('Status harus HADIR, IZIN, SAKIT, atau ALFA.');return;}}
-  try{await simpanItem(b,st,t);toast('Tersimpan.');}catch(e){toast('Gagal menyimpan: '+e.message,true);}render();}
+async function hadirkanSemua(nama,j){
+  const ubah=BARIS.filter(b=>b.guru===nama&&b.jenis===j&&b.status==='BELUM DIISI').map(b=>({b,status:'HADIR'}));if(!ubah.length)return;
+  try{await kirimPerubahan(nama,j,ubah);toast('Tersimpan: '+nama+' — '+ubah.length+' tugas ditandai Hadir.');}catch(e){toast('Gagal menyimpan: '+e.message,true);}
+  render();}
 
 function judulLaporan(){return 'REKAP ABSENSI PENGAWAS UJIAN'+(JUDUL?'<br>'+esc(JUDUL.toUpperCase()):'');}
-function cetak(){const js=jenisAktif().filter(j=>tersaring(j).length);if(!js.length){alert('Tidak ada data untuk dicetak.');return;}
+function cetak(){const js=jenisAktif().filter(j=>perGuru(tersaring(j)).length);if(!js.length){alert('Tidak ada data untuk dicetak.');return;}
   const d=$('tgl-cetak').value,tg=d?tglId(d).replace(/^\w+, /,''):'';let h=`<img class="kop-cetak" src="${KOP}"><h2>${judulLaporan()}</h2><div class="sub">${esc($('f-guru').value?'Guru: '+$('f-guru').value:'Seluruh guru pengawas')}</div>`;
   let abjad=65;
   js.forEach(j=>{const pg=perGuru(tersaring(j));h+=`<h3>${String.fromCharCode(abjad++)}. Rekap ${NAMA_JENIS[j]}</h3><table><thead><tr><th>NO</th><th>NAMA GURU</th><th>TOTAL</th><th>HADIR</th><th>IZIN</th><th>SAKIT</th><th>ALFA</th><th>BELUM DIISI</th></tr></thead><tbody>${pg.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="l">${esc(r.guru)}</td><td class="c">${r.total}</td><td class="c">${r.HADIR}</td><td class="c">${r.IZIN}</td><td class="c">${r.SAKIT}</td><td class="c">${r.ALFA}</td><td class="c">${r.belum+r.nanti}</td></tr>`).join('')}</tbody></table>`;});
-  js.forEach(j=>{const list=tersaring(j);h+=`<h3>${String.fromCharCode(abjad++)}. Detail ${NAMA_JENIS[j]}</h3><table><thead><tr><th>NO</th><th>HARI / TANGGAL</th><th>WAKTU</th><th>KELAS</th><th>MAPEL</th><th>GURU PENGAWAS</th><th>STATUS</th><th>CATATAN</th></tr></thead><tbody>${list.map((b,i)=>`<tr><td class="c">${i+1}</td><td class="l">${esc(b.tgl)}</td><td class="c">${esc(b.waktu)}</td><td class="c">${esc(b.kelas)}</td><td class="l">${esc(b.mapel)}</td><td class="l">${esc(b.guru)}</td><td class="c">${esc(b.status)}</td><td class="l">${esc(b.catatan)}</td></tr>`).join('')}</tbody></table>`;});
   h+=`<div class="ttd-wrap"><div>Mengetahui,<br>Kepala Sekolah<div class="nm">${esc($('kepsek').value)}</div></div><div>Sembalun, ${esc(tg)}<br>Staf TU Administrasi<div class="nm">${esc(sesiNama)}</div></div></div>`;
   $('area-cetak').innerHTML=h;setTimeout(()=>window.print(),100);}
 
