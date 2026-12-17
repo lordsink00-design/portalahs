@@ -320,6 +320,8 @@ const tok=s=>' '+String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').split(' 
 // Spasi tidak membedakan: "APIPATUNNISA" (akun) = "Apipatun Nisa" (jadwal). Nama pendek (<8 huruf) tetap dicocokkan per kata agar tidak salah orang.
 const padat=s=>tok(s).replace(/ /g,'');
 const sayaMengawas=peng=>{const n=tok(sesiNama).trim();if(!n)return false;if(tok(peng).includes(' '+n+' '))return true;const c=padat(sesiNama);return c.length>=8&&padat(peng).includes(c);};
+// Itqon diawasi WALI KELAS masing-masing kelas. wali_kelas bisa "3 PUTRA", "1 PUTRA, 1 PUTRI", atau "6" (= putra & putri).
+function sayaWaliDari(kls){const k=String(kls).toUpperCase().replace(/\s+/g,' ').trim();return String(sesiWali||'').split(',').some(b=>{const m=b.trim().toUpperCase().match(/(\d+)\s*(PUTRA|PUTRI)?/);if(!m)return false;const w=m[2]?m[1]+' '+m[2]:m[1];return w===k||(!m[2]&&k.startsWith(m[1]+' '));});}
 function parseTgl(s){const m=String(s).match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);return m&&BULAN[m[2].toLowerCase()]?m[3]+'-'+pad(BULAN[m[2].toLowerCase()])+'-'+pad(m[1]):'';}
 const tglId=iso=>{const d=new Date(iso+'T00:00:00');return dayNamesId[d.getDay()]+', '+pad(d.getDate())+' '+MONTHS[d.getMonth()]+' '+d.getFullYear();};
 // Arsip bisa berupa lembar tampilan ({data}) atau hasil generator ({slots, cell}); keduanya diseragamkan.
@@ -332,7 +334,7 @@ r.data.forEach(a=>s.add(new Option(`${a.judul} · ${a.tanggal}`,a.kunci)));muatJ
 async function muatJadwal(){KUNCI=$('pilih-arsip').value;if(!KUNCI)return;setPesan('Memuat jadwal…');
 try{const [j,k]=await Promise.all([api('GET',{action:'jadwal_ambil',kunci:KUNCI}),api('GET',{action:'pengawas_ambil',kunci:KUNCI,nip:sesiNip})]);
 const data=seragam(JSON.parse(j.data.isi));TUGAS=[];
-Object.keys(data).forEach(kls=>(data[kls].jadwal||[]).forEach(r=>{if(!sayaMengawas(r.pengawas))return;TUGAS.push({iso:parseTgl(r.tgl),tgl:r.tgl,waktu:r.waktu,mapel:r.mapel,kelas:kls,pengawas:r.pengawas});}));
+Object.keys(data).forEach(kls=>(data[kls].jadwal||[]).forEach(r=>{const itq=/itqon/i.test(r.mapel);if(itq?!sayaWaliDari(kls):!sayaMengawas(r.pengawas))return;TUGAS.push({iso:parseTgl(r.tgl),tgl:r.tgl,waktu:r.waktu,mapel:r.mapel,kelas:kls,pengawas:itq?'Wali kelas':r.pengawas});}));
 TUGAS.sort((a,b)=>(a.iso+a.waktu).localeCompare(b.iso+b.waktu)||a.kelas.localeCompare(b.kelas,undefined,{numeric:true}));
 KONF={};k.data.forEach(x=>KONF[kk(x)]=x);setPesan('','');render();}catch(e){setPesan('Gagal memuat jadwal: '+e.message,'err');}}
 const kk=t=>[t.tanggal||t.iso,t.waktu,t.kelas].join('|');
@@ -342,7 +344,7 @@ function render(){ringkas();const el=$('daftar');el.innerHTML='';
 if(!TUGAS.length){el.innerHTML='<div class="card kosong">Anda tidak tercatat sebagai pengawas pada jadwal ini.<br><small>Jika seharusnya ada, pastikan penulisan nama Anda di jadwal sama dengan data guru, atau hubungi TU.</small></div>';return;}
 let tg='';TUGAS.forEach(t=>{if(t.iso!==tg){tg=t.iso;const h=document.createElement('div');h.className='tgl-head';h.innerHTML=esc(t.tgl)+(t.iso===HARI_INI?' <span class="badge-ini">Hari ini</span>':'');el.appendChild(h);}el.appendChild(kartu(t));});}
 function kartu(t){const k=KONF[kk(t)],boleh=t.iso&&t.iso<=HARI_INI;const d=document.createElement('div');d.className='tugas'+(k?' '+({HADIR:'ok',IZIN:'izin',SAKIT:'sakit',ALFA:'alfa'}[k.status]||''):'');
-const lisanDef=/Tahf|Itqon/.test(t.mapel);let ket=k?k.keterangan:(lisanDef?'UJIAN LISAN':'UJIAN TULIS'),st=k?k.status:'';
+const lisanDef=/Tahf|Itqon|Hadi/.test(t.mapel);let ket=k?k.keterangan:(lisanDef?'UJIAN LISAN':'UJIAN TULIS'),st=k?k.status:'';
 d.innerHTML=`<div class="t-baris"><div><div class="t-mapel">${esc(t.mapel)} · Kelas ${esc(t.kelas)}</div><div class="t-meta">${esc(t.waktu)}<br>Pengawas: ${esc(t.pengawas)}</div></div>
 <div style="text-align:right">${k?`<span class="pill ${k.status.toLowerCase()}">${esc(k.status)} · ${esc(k.keterangan)}</span><br>`:'<span class="pill">Belum dikonfirmasi</span><br>'}<button class="btn-konf" style="margin-top:8px" ${boleh?'':'disabled'}>${k?'Ubah':(boleh?'Konfirmasi':'Belum waktunya')}</button></div></div>
 <div class="form-konf"><div class="f-baris"><div><label>Keterangan</label><select class="f-ket"><option>UJIAN TULIS</option><option>UJIAN LISAN</option></select></div>
