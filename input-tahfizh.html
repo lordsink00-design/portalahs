@@ -123,6 +123,19 @@
     .history-item { display:flex; gap:12px; padding:10px 0; border-bottom:1px solid #f5f5f5; align-items:flex-start; }
     .history-item:last-child { border-bottom:none; }
     .h-nilai { font-weight:700; font-size:13px; min-width:34px; }
+    .h-aksi { display:flex; gap:6px; flex-shrink:0; }
+    .h-btn { border:none; border-radius:7px; padding:5px 9px; font-size:11.5px; font-weight:600; cursor:pointer; background:#f3f0ff; color:#7c3aed; }
+    .h-btn:hover { background:#e7defe; }
+    .h-btn.del { background:#fff0f0; color:#c53030; }
+    .h-btn.del:hover { background:#ffdcdc; }
+    #modal-log { display:none; position:fixed; inset:0; background:rgba(20,12,40,.55); z-index:9999; align-items:center; justify-content:center; padding:16px; }
+    #modal-log .box { background:#fff; border-radius:14px; max-width:420px; width:100%; max-height:90vh; overflow:auto; padding:20px; box-shadow:0 10px 40px rgba(0,0,0,.3); }
+    #modal-log h3 { margin:0 0 4px; font-size:15px; color:#1a1a2e; }
+    #modal-log .sub { font-size:12px; color:#888; margin-bottom:14px; }
+    #modal-log label { display:block; font-size:12px; font-weight:600; color:#555; margin:10px 0 4px; }
+    #modal-log input, #modal-log select, #modal-log textarea { width:100%; box-sizing:border-box; padding:9px 10px; border:1.5px solid #e3e0ee; border-radius:8px; font-size:13.5px; font-family:inherit; }
+    #modal-log .aksi { display:flex; gap:8px; margin-top:16px; justify-content:flex-end; }
+    #modal-log .prev { margin-top:10px; font-size:12.5px; color:#555; }
 
     .fr-progress-wrap { margin: 6px 0 18px; }
     .fr-progress-bg { height: 14px; background:#f0f0f0; border-radius:99px; overflow:hidden; margin-bottom:8px; }
@@ -503,7 +516,7 @@
 const SS_ID = '1IBSU9uISBaLwEydw-uzviHFCgFwLeywy6EzKqz3GQto';
 const GID = { SISWA: '0', JADWAL: '1914920371' };
 
-const TAHFIZH_API_URL = 'https://script.google.com/macros/s/AKfycbxN0Nj7-ibsMCnQY4NjfqQTIus6zFUBApXCPqwt4AoQ96AkhmJHg8lbcbdZJd1yhCLB/exec';
+const TAHFIZH_API_URL = 'https://script.google.com/macros/s/AKfycbzFdguUgU4IlkXGpZ303GG2e1okfZ0zxjF2DC2Z3V4rNeaUS3xn_WYPo7DFqG1bToUL/exec';
 
 const HARI  = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
 const BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -1172,7 +1185,7 @@ function renderFrProgress(halaman) {
 
 function renderFrHistory() {
   const el = document.getElementById('fr-history-list');
-  const list = [...(TAHFIZH_DATA.fathurrahman_history || [])].slice(0, 8);
+  const list = [...(TAHFIZH_DATA.fathurrahman_history || [])].slice(0, 12);
   if (!list.length) { el.innerHTML = '<div class="empty">Belum ada riwayat tes.</div>'; return; }
   el.innerHTML = list.map(h => {
     const warna = h.status === 'lulus' ? '#2d8653' : '#c53030';
@@ -1182,6 +1195,7 @@ function renderFrHistory() {
         <div style="font-size:13px;font-weight:600;color:#1a1a2e">Halaman ${h.halaman} <span style="font-weight:400;color:#999;font-size:11.5px">· ${h.status === 'lulus' ? 'Lulus' : 'Belum Lulus'}${h.predikat ? ' · ' + h.predikat : ''}</span></div>
         <div style="font-size:11.5px;color:#999">${h.tanggal || ''}${h.catatan ? ' — ' + h.catatan : ''}</div>
       </div>
+      ${aksiLogHtml('fathurrahman', h)}
     </div>`;
   }).join('');
 }
@@ -1227,6 +1241,7 @@ async function simpanFathurrahman() {
     } else {
       showOk(`Nilai tercatat. Belum lulus (< ${THRESHOLD_LULUS}) di halaman ${halamanDiuji} — silakan tes ulang kapan saja.`);
     }
+    muatUlangDataSantri().catch(() => {});
   } catch (e) {
     showWarn('Gagal menyimpan: ' + (e.message || 'periksa koneksi.'));
   } finally { btn.disabled = false; btn.textContent = 'Simpan Hasil Tes'; }
@@ -1354,6 +1369,7 @@ async function simpanTahsin() {
       TAHFIZH_DATA.tahsin_selesai = true;
       showOk('Seluruh surah Juz 30 sudah lulus Tahsin. Santri bisa dilanjutkan ke tahap Hafalan.');
     }
+    muatUlangDataSantri().catch(() => {});
   } catch (e) {
     showWarn('Gagal menyimpan Tahsin: ' + (e.message || 'periksa koneksi.'));
   } finally { btn.disabled = false; btn.textContent = 'Simpan Tahsin'; }
@@ -1378,7 +1394,7 @@ function renderTahsinSurahTable() {
 }
 function renderTahsinHistory() {
   const el = document.getElementById('tahsin-history-list');
-  const list = [...(TAHFIZH_DATA.tahsin_history || [])].slice(0, 8);
+  const list = [...(TAHFIZH_DATA.tahsin_history || [])].slice(0, 12);
   if (!list.length) { el.innerHTML = '<div class="empty">Belum ada riwayat Tahsin untuk santri ini.</div>'; return; }
   el.innerHTML = list.map(h => {
     const warna = h.status_tahsin === 'lulus' ? '#2d8653' : '#c53030';
@@ -1389,6 +1405,7 @@ function renderTahsinHistory() {
         <div style="font-size:11.5px;color:#999">Kelancaran ${h.kelancaran} · Tajwid ${h.tajwid} · Makhroj ${h.makhrojul_huruf}</div>
         <div style="font-size:11.5px;color:#999">${h.tanggal || ''}${h.catatan ? ' — ' + h.catatan : ''}</div>
       </div>
+      ${aksiLogHtml('tahsin', h)}
     </div>`;
   }).join('');
 }
@@ -1556,6 +1573,7 @@ async function simpanTasmiSummary() {
     recomputeGating();
     updateTasmiSummaryPreview();
     renderTasmiSummaryHistory();
+    muatUlangDataSantri().catch(() => {});
   } catch (e) {
     showWarn("Gagal menyimpan Tasmi': " + (e.message || 'periksa koneksi.'));
   } finally { btn.disabled = false; btn.textContent = "Simpan Tasmi'"; }
@@ -1563,7 +1581,7 @@ async function simpanTasmiSummary() {
 
 function renderTasmiSummaryHistory() {
   const el = document.getElementById('tasmi-summary-history-list');
-  const list = [...(TAHFIZH_DATA.tasmi_summary_history || [])].slice(0, 8);
+  const list = [...(TAHFIZH_DATA.tasmi_summary_history || [])].slice(0, 12);
   if (!list.length) { el.innerHTML = "<div class=\"empty\">Belum ada riwayat Tasmi' untuk santri ini.</div>"; return; }
   el.innerHTML = list.map(h => {
     const warna = h.status_tasmi === 'lulus' ? '#2d8653' : '#c53030';
@@ -1573,6 +1591,7 @@ function renderTasmiSummaryHistory() {
         <div style="font-size:13px;font-weight:600;color:#1a1a2e">${h.juz || '-'} <span style="font-weight:400;color:#999;font-size:11.5px">· Lahn ${h.lahn ?? 0} poin${h.predikat ? ' · ' + h.predikat : ''}</span></div>
         <div style="font-size:11.5px;color:#999">${h.tanggal || ''} · ${h.status_tasmi === 'lulus' ? 'Lulus' : 'Ulang'}${h.catatan ? ' — ' + h.catatan : ''}</div>
       </div>
+      ${aksiLogHtml('tasmi_summary', h)}
     </div>`;
   }).join('');
 }
@@ -1750,6 +1769,7 @@ async function simpanTasmi() {
     updateHasilBadge('t-hasil-badge', '');
     recomputeGating();
     renderStats(); renderSurahTable(); renderHistory();
+    muatUlangDataSantri().catch(() => {}); // ambil nomor baris supaya tombol Edit/Hapus aktif
   } catch (e) {
     showWarn('Gagal menyimpan setoran: ' + (e.message || 'periksa koneksi.'));
   } finally { btn.disabled = false; btn.textContent = "Simpan Setoran"; }
@@ -1777,7 +1797,7 @@ async function simpanSummary() {
 
 function renderHistory() {
   const el = document.getElementById('history-list');
-  const list = [...TAHFIZH_DATA.history].slice(0, 8);
+  const list = [...TAHFIZH_DATA.history].slice(0, 12);
   if (!list.length) { el.innerHTML = '<div class="empty">Belum ada riwayat setoran untuk santri ini.</div>'; return; }
   el.innerHTML = list.map(h => {
     const s = SURAH_REF.find(x => x[0] === Number(h.no_surah));
@@ -1789,11 +1809,142 @@ function renderHistory() {
         <div style="font-size:13px;font-weight:600;color:#1a1a2e">${nama} <span style="font-weight:400;color:#999;font-size:11.5px">· ${h.sesi || '-'}${h.predikat ? ' · ' + h.predikat : ''}</span></div>
         <div style="font-size:11.5px;color:#999">${h.tanggal || ''} · ${h.status === 'lulus' ? 'Lulus' : 'Tidak Lulus'}${h.catatan ? ' — ' + h.catatan : ''}</div>
       </div>
+      ${aksiLogHtml('setoran', h)}
     </div>`;
   }).join('');
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  EDIT & HAPUS RIWAYAT (koreksi salah input)
+// ═══════════════════════════════════════════════════════════════
+let LOG_AKTIF = null; // { jenis, item }
+const LOG_JUDUL = { setoran: 'Setoran', tahsin: 'Tahsin', fathurrahman: 'Tes Fathurrahman', tasmi_summary: "Tasmi'" };
+function kunciLog(jenis, h) {
+  if (jenis === 'fathurrahman') return h.halaman;
+  if (jenis === 'tasmi_summary') return h.juz;
+  return h.no_surah;
+}
+function labelLog(jenis, h) {
+  if (jenis === 'fathurrahman') return 'Halaman ' + h.halaman;
+  if (jenis === 'tasmi_summary') return h.juz;
+  const s = SURAH_REF.find(x => x[0] === Number(h.no_surah));
+  return (s ? s[1] : 'Surah ' + h.no_surah) + (h.sesi ? ' · ' + h.sesi : '');
+}
+function aksiLogHtml(jenis, h) {
+  if (!h || !h.baris) return ''; // riwayat yang baru disimpan (belum dimuat ulang) belum punya nomor baris
+  const id = jenis + '|' + h.baris;
+  return `<div class="h-aksi"><button class="h-btn" onclick="bukaEditLog('${id}')">✏️ Edit</button><button class="h-btn del" onclick="hapusLogItem('${id}')">🗑️ Hapus</button></div>`;
+}
+function cariLog(id) {
+  const [jenis, baris] = id.split('|');
+  const sumber = { setoran: TAHFIZH_DATA.history, tahsin: TAHFIZH_DATA.tahsin_history,
+    fathurrahman: TAHFIZH_DATA.fathurrahman_history, tasmi_summary: TAHFIZH_DATA.tasmi_summary_history }[jenis] || [];
+  const item = sumber.find(x => String(x.baris) === baris);
+  return item ? { jenis, item } : null;
+}
+function tglInput(v) { return String(v || '').slice(0, 10); }
+function fieldHtml(label, id, val, type, extra) {
+  return `<label for="${id}">${label}</label><input id="${id}" type="${type || 'text'}" value="${String(val ?? '').replace(/"/g, '&quot;')}" ${extra || ''}>`;
+}
+function bukaEditLog(id) {
+  const f = cariLog(id);
+  if (!f) { showWarn('Data tidak ditemukan. Muat ulang halaman.'); return; }
+  LOG_AKTIF = f;
+  const { jenis, item: h } = f;
+  const cat = `<label for="ml-catatan">Catatan</label><textarea id="ml-catatan" rows="2">${h.catatan || ''}</textarea>`;
+  let html = '';
+  if (jenis === 'setoran') {
+    html += fieldHtml('Tanggal', 'ml-tanggal', tglInput(h.tanggal), 'date');
+    html += fieldHtml('Nilai (0-100)', 'ml-nilai', h.nilai, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"');
+    html += fieldHtml('Blok Warna/Ayat', 'ml-sesi', h.sesi) + cat;
+  } else if (jenis === 'tahsin') {
+    html += fieldHtml('Tanggal', 'ml-tanggal', tglInput(h.tanggal), 'date');
+    html += fieldHtml('Kelancaran Bacaan', 'ml-kel', h.kelancaran, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"');
+    html += fieldHtml('Tajwid', 'ml-taj', h.tajwid, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"');
+    html += fieldHtml('Makhrojul Huruf', 'ml-mak', h.makhrojul_huruf, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"');
+    html += fieldHtml('Blok Warna/Ayat', 'ml-sesi', h.sesi) + cat;
+  } else if (jenis === 'fathurrahman') {
+    let opt = '';
+    for (let i = FR_HAL_MIN; i <= FR_HAL_MAX; i++) opt += `<option value="${i}" ${i === Number(h.halaman) ? 'selected' : ''}>Halaman ${i}</option>`;
+    html += `<label for="ml-halaman">Halaman</label><select id="ml-halaman">${opt}</select>`;
+    html += fieldHtml('Tanggal', 'ml-tanggal', tglInput(h.tanggal), 'date');
+    html += fieldHtml('Nilai (0-100)', 'ml-nilai', h.nilai, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"') + cat;
+  } else if (jenis === 'tasmi_summary') {
+    html += fieldHtml('Tanggal', 'ml-tanggal', tglInput(h.tanggal), 'date') + cat;
+    html += `<div class="prev" style="color:#b7791f">Jumlah Lahn &amp; nilai tidak bisa diedit di sini. Jika salah hitung, hapus catatan ini lalu input Tasmi' ulang.</div>`;
+  }
+  document.getElementById('ml-title').textContent = 'Edit ' + LOG_JUDUL[jenis];
+  document.getElementById('ml-sub').textContent = labelLog(jenis, h) + ' — ' + SANTRI_TERPILIH.nama;
+  document.getElementById('ml-fields').innerHTML = html;
+  document.getElementById('ml-prev').textContent = '';
+  document.getElementById('modal-log').style.display = 'flex';
+  previewEditLog();
+}
+function tutupModalLog() { document.getElementById('modal-log').style.display = 'none'; LOG_AKTIF = null; }
+function previewEditLog() {
+  if (!LOG_AKTIF) return;
+  const g = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  let n = null;
+  if (LOG_AKTIF.jenis === 'setoran' || LOG_AKTIF.jenis === 'fathurrahman') n = g('ml-nilai') === '' ? null : Number(g('ml-nilai'));
+  if (LOG_AKTIF.jenis === 'tahsin' && g('ml-kel') !== '' && g('ml-taj') !== '' && g('ml-mak') !== '')
+    n = Math.round(((Number(g('ml-kel')) + Number(g('ml-taj')) + Number(g('ml-mak'))) / 3) * 10) / 10;
+  const el = document.getElementById('ml-prev');
+  if (n === null || isNaN(n)) { if (LOG_AKTIF.jenis !== 'tasmi_summary') el.textContent = ''; return; }
+  el.innerHTML = `Nilai akhir: <b>${n}</b> · ${n >= THRESHOLD_LULUS ? '<span style="color:#2d8653">Lulus</span>' : '<span style="color:#c53030">Belum lulus</span>'}${hitungPredikat(n) ? ' · Predikat ' + hitungPredikat(n) : ''}`;
+}
+async function muatUlangDataSantri() {
+  const res = await fetch(`${TAHFIZH_API_URL}?nis=${encodeURIComponent(SANTRI_TERPILIH.nis)}`);
+  const data = await res.json();
+  if (!data.ok) throw new Error(data.error || 'Gagal memuat ulang data.');
+  TAHFIZH_DATA = data;
+  recomputeGating();
+  const halIni = Number(TAHFIZH_DATA.summary.halaman_fathurrahman) || FR_HAL_MIN;
+  buildHalamanSelect(halIni); renderFrProgress(halIni); renderFrHistory();
+  renderTahsinSurahTable(); renderTahsinHistory();
+  buildTasmiSummaryJuzOptions(); renderTasmiSummaryHistory();
+  renderStats(); renderSurahTable(); renderHistory();
+}
+async function kirimLog(payload, ketBerhasil) {
+  try {
+    const res = await fetch(TAHFIZH_API_URL, { method: 'POST', body: JSON.stringify(payload) });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'Gagal.');
+    await muatUlangDataSantri();
+    showOk(ketBerhasil);
+    return true;
+  } catch (e) {
+    showWarn('Gagal: ' + (e.message || 'periksa koneksi.'));
+    return false;
+  }
+}
+async function simpanEditLog() {
+  if (!LOG_AKTIF) return;
+  const { jenis, item: h } = LOG_AKTIF;
+  const g = id => { const e = document.getElementById(id); return e ? e.value : ''; };
+  const p = { action: 'edit_log', jenis, baris: h.baris, nis: SANTRI_TERPILIH.nis, kunci: kunciLog(jenis, h), guru: sesiNama,
+    tanggal: g('ml-tanggal'), catatan: g('ml-catatan') };
+  if (jenis === 'setoran') { p.nilai = g('ml-nilai'); p.sesi = g('ml-sesi'); if (p.nilai === '') { alert('Nilai wajib diisi.'); return; } }
+  if (jenis === 'tahsin') { p.kelancaran = g('ml-kel'); p.tajwid = g('ml-taj'); p.makhrojul_huruf = g('ml-mak'); p.sesi = g('ml-sesi');
+    if (p.kelancaran === '' || p.tajwid === '' || p.makhrojul_huruf === '') { alert('Ketiga kriteria wajib diisi.'); return; } }
+  if (jenis === 'fathurrahman') { p.halaman = g('ml-halaman'); p.nilai = g('ml-nilai'); if (p.nilai === '') { alert('Nilai wajib diisi.'); return; } }
+  const btn = document.getElementById('ml-simpan');
+  btn.disabled = true; btn.textContent = 'Menyimpan…';
+  const ok = await kirimLog(p, 'Perubahan tersimpan. Ringkasan nilai sudah dihitung ulang.');
+  btn.disabled = false; btn.textContent = 'Simpan Perubahan';
+  if (ok) tutupModalLog();
+}
+async function hapusLogItem(id) {
+  const f = cariLog(id);
+  if (!f) { showWarn('Data tidak ditemukan. Muat ulang halaman.'); return; }
+  const { jenis, item: h } = f;
+  const ringkas = `${LOG_JUDUL[jenis]} — ${labelLog(jenis, h)}\nNilai: ${h.nilai ?? '-'} · Tanggal: ${h.tanggal || '-'}\nSantri: ${SANTRI_TERPILIH.nama}`;
+  if (!confirm('Hapus catatan ini?\n\n' + ringkas)) return;
+  if (!confirm('YAKIN hapus? Nilai ringkasan santri akan dihitung ulang.\n(Catatan yang dihapus tetap tersimpan di sheet LOG PERUBAHAN TAHFIZH.)')) return;
+  await kirimLog({ action: 'hapus_log', jenis, baris: h.baris, nis: SANTRI_TERPILIH.nis, kunci: kunciLog(jenis, h), guru: sesiNama }, 'Catatan dihapus. Ringkasan nilai sudah dihitung ulang.');
+}
+
 function setLoading(on) {
+
   document.getElementById('rdot').classList.toggle('spin', on);
   document.getElementById('rlabel').textContent = on ? 'Memuat data…' : 'Terhubung';
 }
@@ -1817,5 +1968,17 @@ function toggleSubmenuHadist() {
   el.style.display = wali ? 'flex' : 'none';
 })();
 </script>
+<div id="modal-log" onclick="if(event.target===this)tutupModalLog()">
+  <div class="box">
+    <h3 id="ml-title">Edit</h3>
+    <div class="sub" id="ml-sub"></div>
+    <div id="ml-fields"></div>
+    <div class="prev" id="ml-prev"></div>
+    <div class="aksi">
+      <button class="h-btn" style="padding:9px 14px;font-size:13px" onclick="tutupModalLog()">Batal</button>
+      <button class="btn-simpan-kecil" id="ml-simpan" onclick="simpanEditLog()">Simpan Perubahan</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
