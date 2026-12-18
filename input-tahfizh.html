@@ -1980,5 +1980,95 @@ function toggleSubmenuHadist() {
     </div>
   </div>
 </div>
+<!-- ═══ BATAS NILAI 0–100 ═══ -->
+<style>
+  input.nilai-salah, input.nilai-salah:focus {
+    border: 2px solid #dc2626 !important; background: #fee2e2 !important; color: #991b1b !important;
+    outline: none !important; box-shadow: 0 0 0 3px rgba(220,38,38,.18) !important;
+    animation: nilaiGetar .25s 2;
+  }
+  @keyframes nilaiGetar { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-3px)} 75%{transform:translateX(3px)} }
+  #toast-batas-nilai {
+    position: fixed; top: 16px; left: 50%; transform: translateX(-50%) translateY(-120%);
+    background: #b91c1c; color: #fff; font: 600 13px/1.4 'Segoe UI', sans-serif; padding: 10px 18px;
+    border-radius: 10px; box-shadow: 0 6px 24px rgba(0,0,0,.25); z-index: 99999; max-width: 92vw;
+    transition: transform .25s; pointer-events: none; text-align: center;
+  }
+  #toast-batas-nilai.tampil { transform: translateX(-50%) translateY(0); }
+</style>
+<script>
+/* Batas nilai: semua kolom nilai (input angka ber-max 100) hanya boleh 0–100.
+   • Angka di luar rentang → kolom merah + peringatan.
+   • Tombol simpan diblokir selama masih ada kolom merah yang terlihat. */
+(function () {
+  var MIN = 0, MAKS = 100, SEL = 'input[type="number"][max="100"]';
+  var toast, tTimer;
+  function tampilToast(pesan) {
+    if (!toast) { toast = document.createElement('div'); toast.id = 'toast-batas-nilai'; document.body.appendChild(toast); }
+    toast.textContent = pesan; toast.classList.add('tampil');
+    clearTimeout(tTimer); tTimer = setTimeout(function () { toast.classList.remove('tampil'); }, 3200);
+  }
+  function luarRentang(el) {
+    var v = String(el.value).trim();
+    if (v === '') return false;
+    var n = Number(v.replace(',', '.'));
+    return isNaN(n) || n < MIN || n > MAKS;
+  }
+  function tandai(el, laporkan) {
+    var salah = luarRentang(el);
+    el.classList.toggle('nilai-salah', salah);
+    if (salah) {
+      el.setAttribute('aria-invalid', 'true');
+      el.title = 'Nilai harus 0 sampai 100';
+      if (laporkan) tampilToast('⚠️ Nilai ' + el.value + ' tidak valid — nilai hanya boleh 0 sampai 100. Ubah dulu agar bisa disimpan.');
+    } else { el.removeAttribute('aria-invalid'); if (el.title === 'Nilai harus 0 sampai 100') el.title = ''; }
+    return salah;
+  }
+  ['input', 'change', 'blur'].forEach(function (ev) {
+    document.addEventListener(ev, function (e) {
+      if (e.target && e.target.matches && e.target.matches(SEL)) tandai(e.target, ev !== 'blur');
+    }, true);
+  });
+  function terlihat(el) { return el.getClientRects().length > 0; }
+  function periksaSemua() {
+    var salah = [];
+    document.querySelectorAll(SEL).forEach(function (el) { if (terlihat(el) && tandai(el, false)) salah.push(el); });
+    return salah;
+  }
+  // kolom yang dibuat ulang (render tabel/modal) ikut diperiksa
+  var jadwal;
+  new MutationObserver(function () {
+    clearTimeout(jadwal);
+    jadwal = setTimeout(function () { document.querySelectorAll(SEL).forEach(function (el) { if (el.value !== '') tandai(el, false); }); }, 50);
+  }).observe(document.body, { childList: true, subtree: true });
+
+  function namaBaris(el) {
+    var tr = el.closest && el.closest('tr');
+    if (!tr) return '';
+    var c = tr.querySelectorAll('td'); var t = '';
+    for (var i = 0; i < Math.min(c.length, 3); i++) { var x = (c[i].textContent || '').trim(); if (x && !/^\d+$/.test(x) && x.length < 45 && !c[i].querySelector('input')) { t = x; break; } }
+    return t;
+  }
+  // bungkus fungsi simpan
+  window.__batasNilai = function (daftar) {
+    daftar.forEach(function (nama) {
+      var asli = window[nama];
+      if (typeof asli !== 'function') return;
+      window[nama] = function () {
+        var salah = periksaSemua();
+        if (salah.length) {
+          salah[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+          setTimeout(function () { try { salah[0].focus(); salah[0].select(); } catch (e) {} }, 300);
+          var siapa = namaBaris(salah[0]);
+          alert('❌ TIDAK BISA DISIMPAN\n\nAda ' + salah.length + ' kolom nilai yang di luar 0–100 (ditandai merah)' + (siapa ? ', pertama: ' + siapa : '') + '.\n\nPerbaiki dulu menjadi angka 0 sampai 100, lalu simpan kembali.');
+          return;
+        }
+        return asli.apply(this, arguments);
+      };
+    });
+  };
+})();
+</script>
+<script>window.__batasNilai(["simpanFathurrahman", "simpanTahsin", "simpanTasmi", "simpanTasmiSummary", "simpanEditLog"]);</script>
 </body>
 </html>
