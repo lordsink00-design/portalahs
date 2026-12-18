@@ -413,6 +413,11 @@
     <div class="sem-tab" id="tab-ganjil" onclick="switchSem(this, 'ganjil')">Semester Ganjil</div>
     <div class="sem-tab active" id="tab-genap" onclick="switchSem(this, 'genap')">Semester Genap</div>
   </div>
+  <div class="semester-tabs" style="margin-bottom:6px">
+    <div class="sem-tab" id="tab-tengah" onclick="switchJenis('tengah')">Raport Tengah Semester</div>
+    <div class="sem-tab active" id="tab-akhir" onclick="switchJenis('akhir')">Raport Akhir Semester</div>
+  </div>
+  <div id="jenis-note" style="font-size:12px;color:#888;margin-bottom:18px"></div>
 
   <!-- Ringkasan -->
   <div class="summary-grid">
@@ -573,8 +578,165 @@ function getExtra(nis, key, field) {
 function semuaMapel() { return MAPEL_DEF.concat(MAPEL_EXTRA); }
 function isExtra(key) { return MAPEL_EXTRA.some(x => x.key === key); }
 // Nilai akhir satu mapel untuk satu siswa, dari sumber mana pun.
-function naMapel(row, nis, key) {
-  return isExtra(key) ? getExtra(nis, key, 'na') : getNilaiAkhirValid(row, key);
+// ═══════════════════════════════════════════════════════════════
+//  MESIN PERHITUNGAN — SAMA DENGAN RAPOR
+//  Nilai tiap mapel = NA dibulatkan (bilangan bulat). Rata-rata =
+//  rata-rata nilai bulat itu, dibulatkan. Mapel yang masuk rapor:
+//  bind, bing, mtk, ipas (kelas 3 ke atas), pkn, pjok, arab, adab,
+//  fikih, akidah, hadist, tahfizh. Calistung & Kepribadian TIDAK masuk.
+// ═══════════════════════════════════════════════════════════════
+function angkaAman(v) {
+  if (v === null || v === undefined) return 0;
+  let s = String(v).trim();
+  if (!s) return 0;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  s = s.replace(/[^\d.\-]/g, '');
+  const n = parseFloat(s);
+  return isNaN(n) ? 0 : n;
+}
+function bulatkan(v) { const n = angkaAman(v); return n > 0 ? Math.round(n) : 0; }
+const bulat1 = v => Math.round(v * 10) / 10;
+const f1 = v => String(bulat1(v)).replace('.', ',');
+const normM = s => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const rata = a => a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0;
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+const RAPOR_KEYS = ['bind','bing','mtk','ipas','pkn','pjok','arab','adab','fikih','akidah','hadist','tahfizh'];
+const tingkatDari = k => { const m = String(k || '').match(/\d+/); return m ? parseInt(m[0], 10) : 0; };
+function masukRapor(key) {
+  if (!RAPOR_KEYS.includes(key)) return false;
+  if (key === 'ipas' && tingkatDari(gKelas) <= 2) return false;
+  return true;
+}
+
+let gJenis = 'akhir';          // 'tengah' | 'akhir'
+let gKKMRows = [];             // [{nama, v:[k1..k6]}]
+let gTPRows = [];              // baris sheet TP (data)
+let gLMRows = [];              // baris sheet Lingkup Materi (data)
+let gDataRows = [];            // baris sheet nilai semester terpilih
+
+function kkmUntuk(key) {
+  const t = tingkatDari(gKelas);
+  const def = MAPEL_DEF.find(m => m.key === key);
+  if (!def || !t) return 0;
+  for (const r of gKKMRows) {
+    const n = normM(r.nama);
+    if (!n) continue;
+    if (def.match.some(x => n.includes(normM(x)))) { const v = bulatkan(r.v[t - 1]); if (v > 0) return v; }
+  }
+  return 0;
+}
+// nilai efektif: Remidi menggantikan nilai asli bila asli < KKM dan remidi terisi
+function efektif(asli, remidi, kkm) {
+  const a = angkaAman(asli), r = angkaAman(remidi);
+  if (a > 0 && kkm > 0 && a < kkm && r > 0) return { v: r, asli: a, remidi: r, pakaiRemidi: true };
+  return { v: a > 0 ? a : r, asli: a, remidi: r, pakaiRemidi: false };
+}
+function tpSiswa(nis, idx) {
+  const out = [];
+  gTPRows.forEach(r => {
+    if (String(r[1] || '').trim() !== String(nis).trim()) return;
+    const nilai = angkaAman(r[5 + idx * 2]);
+    if (nilai > 0) out.push({ ke: String(r[3] || '').trim(), teks: String(r[4 + idx * 2] || '').trim(), nilai });
+  });
+  return out.sort((a, b) => (parseInt(a.ke) || 0) - (parseInt(b.ke) || 0));
+}
+function namaLM(idx, slot) {
+  if (!gLMRows.length) return '';
+  const kls = String(gKelas || '').trim().toUpperCase();
+  let rows = gLMRows.filter(r => String(r[0] || '').trim().toUpperCase() === kls);
+  if (!rows.length) { const t = tingkatDari(gKelas); rows = gLMRows.filter(r => tingkatDari(r[0]) === t); }
+  const r = rows.find(x => parseInt(x[1], 10) === slot);
+  return r ? String(r[2 + idx] || '').trim() : '';
+}
+
+// Hitung satu mapel → objek rincian. jenis: 'tengah' | 'akhir'
+function hitungMapel(m, row, nis, jenis) {
+  const key = m.key, idx = MAPEL_DEF.findIndex(x => x.key === key);
+  const hasil = { key, nama: m.nama, jenis, nilai: 0, na1: 0, lm: [], rataLM: 0, tp: [], rataTP: 0,
+                  mid: null, uas: null, kkm: 0, komp: [], catatan: '', ekstra: isExtra(key) };
+  const pakaiUAS = jenis === 'akhir';
+
+  if (key === 'hadist') {
+    const d = (NILAI_EXTRA.hadist || {})[String(nis).trim()];
+    if (!d) return hasil;
+    hasil.kkm = d.kkm || 0;
+    hasil.lm = (d.sumatif || []).map((v, i) => ({ slot: i + 1, nama: '', nilai: angkaAman(v) })).filter(x => x.nilai > 0);
+    hasil.rataLM = rata(hasil.lm.map(x => x.nilai));
+    hasil.mid = efektif(d.mid, d.rm, hasil.kkm);
+    hasil.uas = efektif(d.uas, d.ru, hasil.kkm);
+    if (hasil.rataLM > 0) hasil.komp.push({ lbl: 'Rata-rata Sumatif LM', v: hasil.rataLM });
+    if (hasil.mid.v > 0) hasil.komp.push({ lbl: 'Nilai MID', v: hasil.mid.v });
+    if (pakaiUAS && hasil.uas.v > 0) hasil.komp.push({ lbl: 'Nilai UAS', v: hasil.uas.v });
+    if (jenis === 'tengah') { if (!(hasil.mid.v > 0)) return hasil; }
+    else if (!(d.na > 0) && !hasil.komp.length) return hasil;
+    const hitung = rata(hasil.komp.map(x => x.v));
+    hasil.na1 = (jenis === 'akhir' && d.na > 0) ? d.na : hitung;
+    hasil.nilai = jenis === 'akhir' && d.na > 0 ? bulatkan(d.na) : Math.round(hitung);
+    hasil.dariSheet = jenis === 'akhir' && d.na > 0;
+    hasil.hitung = hitung;
+    return hasil;
+  }
+
+  if (key === 'tahfizh') {
+    const d = (NILAI_EXTRA.tahfizh || {})[String(nis).trim()];
+    if (!d) return hasil;
+    const pilih = (a, b) => b > 0 ? b : a;           // remidi (bila ada) menggantikan, sama dengan rapor
+    hasil.mid = { v: pilih(d.mid, d.rm), asli: d.mid, remidi: d.rm, pakaiRemidi: d.rm > 0 };
+    hasil.uas = { v: pilih(d.uas, d.ru), asli: d.uas, remidi: d.ru, pakaiRemidi: d.ru > 0 };
+    if (hasil.mid.v > 0) hasil.komp.push({ lbl: 'Nilai MID', v: hasil.mid.v });
+    if (pakaiUAS && hasil.uas.v > 0) hasil.komp.push({ lbl: 'Nilai UAS', v: hasil.uas.v });
+    if (!hasil.komp.length) return hasil;
+    if (jenis === 'tengah' && !(hasil.mid.v > 0)) return hasil;
+    hasil.hitung = rata(hasil.komp.map(x => x.v));
+    hasil.na1 = hasil.hitung;
+    hasil.nilai = Math.round(hasil.hitung);
+    return hasil;
+  }
+
+  // ── mapel dari sheet NILAI ──
+  if (!row) return hasil;
+  const g = k => getV(row, key, k);
+  hasil.kkm = kkmUntuk(key);
+  ['S1','S2','S3','S4','S5','S6'].forEach((k, i) => {
+    const v = g(k);
+    if (v > 0) hasil.lm.push({ slot: i + 1, nama: namaLM(idx, i + 1), nilai: v });
+  });
+  hasil.rataLM = g('RATA_S') || rata(hasil.lm.map(x => x.nilai));
+  hasil.tp = tpSiswa(nis, idx);
+  hasil.rataTP = rata(hasil.tp.map(x => x.nilai));
+  hasil.mid = efektif(g('MID'), g('REMIDI_MID'), hasil.kkm);
+  hasil.uas = efektif(g('UAS'), g('REMIDI_UAS'), hasil.kkm);
+
+  if (hasil.rataLM > 0) hasil.komp.push({ lbl: 'Rata-rata Sumatif LM', v: hasil.rataLM });
+  if (hasil.rataTP > 0) hasil.komp.push({ lbl: 'Rata-rata TP', v: hasil.rataTP });
+  if (hasil.mid.v > 0) hasil.komp.push({ lbl: 'Nilai MID', v: hasil.mid.v });
+  if (pakaiUAS && hasil.uas.v > 0) hasil.komp.push({ lbl: 'Nilai UAS', v: hasil.uas.v });
+
+  const hitung = hasil.komp.length ? bulat1(rata(hasil.komp.map(x => x.v))) : 0;
+  hasil.hitung = hitung;
+  if (jenis === 'tengah') {
+    if (!(hasil.mid.v > 0)) return hasil;
+    hasil.na1 = hitung;
+  } else {
+    if (!getNilaiAkhirValid(row, key)) return hasil;     // belum ada Mid/UAS → belum ditampilkan
+    const na = g('NA');
+    hasil.na1 = na > 0 ? na : hitung;
+    hasil.dariSheet = na > 0;
+  }
+  hasil.nilai = bulatkan(hasil.na1);
+  return hasil;
+}
+function hitungSemua(row, nis, jenis) { return semuaMapel().map(m => hitungMapel(m, row, nis, jenis)); }
+function ringkasan(hasilList) {
+  const v = hasilList.filter(h => masukRapor(h.key) && h.nilai > 0).map(h => h.nilai);
+  const r = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0;
+  return { rata: r, jumlah: v.length, predikat: predikatKeseluruhan(r) };
+}
+function adaUAS(row, nis) {
+  const sheet = MAPEL_DEF.some(m => getV(row, m.key, 'UAS') > 0 || getV(row, m.key, 'REMIDI_UAS') > 0);
+  const h = (NILAI_EXTRA.hadist || {})[String(nis).trim()], t = (NILAI_EXTRA.tahfizh || {})[String(nis).trim()];
+  return sheet || !!(h && (h.uas > 0 || h.ru > 0)) || !!(t && (t.uas > 0 || t.ru > 0));
 }
 
 // Struktur ASLI sheet Nilai (skema resmi, SAMA PERSIS dengan Code-Nilai.gs):
@@ -791,11 +953,6 @@ function predikatKeseluruhan(rata) {
 // Rata-rata dihitung HANYA dari mapel yang sudah ada nilainya — mapel yang
 // belum dinilai tidak ikut membagi. (Dulu selalu dibagi 12, sehingga siswa
 // dengan 9 mapel bernilai 100 hanya mendapat rata-rata 75.)
-function hitungRataDanPredikat(row, nis) {
-  const nilai = semuaMapel().map(m => naMapel(row, nis, m.key)).filter(v => v > 0);
-  const rata = nilai.length ? nilai.reduce((a, b) => a + b, 0) / nilai.length : 0;
-  return { rata, predikat: predikatKeseluruhan(rata) };
-}
 
 function renderSummary(naVals, rata, predikat) {
   const rEl = document.getElementById('sum-rata');
@@ -812,41 +969,30 @@ function renderSummary(naVals, rata, predikat) {
 // untuk menghitung peringkat), jadi cukup dua panggilan API.
 async function muatNilaiExtra(daftarNis, kelas, semester) {
   NILAI_EXTRA = { hadist: {}, tahfizh: {} };
-
-  // ── Hadist: modul Nilai Sumatif Hadist sudah punya Nilai Akhir sendiri ──
   try {
     const res = await fetch(`${NILAI_HADIST_API_URL}?action=ambil_nilai&kelas=${encodeURIComponent(kelas)}`);
     const json = await res.json();
     if (json.ok) {
+      const kkm = bulatkan(json.kkm) || 0;
       Object.keys(json.data || {}).forEach(nis => {
         const d = json.data[nis] || {};
-        const pilih = (a, b) => (b !== '' && b !== null && b !== undefined) ? b : a;
         NILAI_EXTRA.hadist[String(nis).trim()] = {
-          mid: Number(pilih(d.mid, d.remidiMid)) || 0,
-          uas: Number(pilih(d.uas, d.remidiUas)) || 0,
-          na: Number(d.nilai_akhir) || 0,
+          mid: angkaAman(d.mid), rm: angkaAman(d.remidiMid), uas: angkaAman(d.uas), ru: angkaAman(d.remidiUas),
+          sumatif: d.sumatif || [], na: angkaAman(d.nilai_akhir), kkm,
         };
       });
     }
   } catch (e) { console.warn('Nilai Hadist tidak terbaca:', e.message); }
-
-  // ── Tahfizh: modul Nilai Sumatif Tahfizh menyimpan Mid & UAS per semester,
-  //    Nilai Akhir dihitung di sini = rata-rata komponen yang sudah ada. ──
   try {
     if (daftarNis.length) {
       const res = await fetch(`${SUMATIF_TAHFIZH_API_URL}?action=ambil_kelas&nis_list=${encodeURIComponent(daftarNis.join(','))}&kelas=${encodeURIComponent(kelas)}`);
       const json = await res.json();
       if (json.ok) {
         const data = (json.data && json.data.data) || {};
-        const pilih = (a, b) => (b !== null && b !== undefined && b !== '') ? b : a;
         Object.keys(data).forEach(nis => {
           const d = (data[nis] || {})[semester] || {};
-          const mid = Number(pilih(d.nilaiMid, d.remidiMid)) || 0;
-          const uas = Number(pilih(d.nilaiUas, d.remidiUas)) || 0;
-          const ada = [mid, uas].filter(v => v > 0);
           NILAI_EXTRA.tahfizh[String(nis).trim()] = {
-            mid, uas,
-            na: ada.length ? Math.round((ada.reduce((a, b) => a + b, 0) / ada.length) * 10) / 10 : 0,
+            mid: angkaAman(d.nilaiMid), rm: angkaAman(d.remidiMid), uas: angkaAman(d.nilaiUas), ru: angkaAman(d.remidiUas),
           };
         });
       }
@@ -854,141 +1000,234 @@ async function muatNilaiExtra(daftarNis, kelas, semester) {
   } catch (e) { console.warn('Nilai Tahfizh tidak terbaca:', e.message); }
 }
 
+// Loader sheet bernama di spreadsheet utama (KKM)
+async function fetchSheetUtama(nama) {
+  const url = `https://docs.google.com/spreadsheets/d/${SS_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(nama)}&headers=0`;
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const txt = await res.text();
+  const obj = JSON.parse(txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1));
+  if (!obj.table) throw new Error('kosong');
+  return (obj.table.rows || []).map(r => (r.c || []).map(c => (c ? String(c.v ?? '').trim() : '')));
+}
+async function muatKKMSiswa() {
+  if (gKKMRows.length) return;
+  try {
+    const rows = await fetchSheetUtama('KKM');
+    gKKMRows = rows.map(r => ({ nama: r[2] || '', v: [3,4,5,6,7,8].map(i => r[i]) })).filter(x => x.nama);
+  } catch (e) { console.warn('KKM tidak terbaca:', e.message); }
+}
+async function muatTPdanLM(semester) {
+  const S = semester === 'genap' ? 'GENAP' : 'GANJIL';
+  gTPRows = []; gLMRows = [];
+  try { gTPRows = (await fetchNilaiSheet(`TP ${S} TAHUN AJARAN ${gTahunAjaran}`)).slice(2); }
+  catch (e) { console.warn('Sheet TP tidak terbaca:', e.message); }
+  try { gLMRows = (await fetchNilaiSheet(`LINGKUP MATERI ${S} TAHUN AJARAN ${gTahunAjaran}`)).slice(1); }
+  catch (e) { console.warn('Sheet LM tidak terbaca:', e.message); }
+}
+
+// ── Render kartu mapel + rincian ──
 function renderMapelGrid() {
   const grid = document.getElementById('mapel-grid');
   if (!grid || !gRow) return;
+  const hasilList = hitungSemua(gRow, gNIS, gJenis);
 
-  const mkRow = (badge, badgeCls, label, val) => {
-    if (!val) return '';
-    return `<div class="detail-row">
-      <span class="badge-type ${badgeCls}">${badge}</span>
-      <span class="detail-label">${label}</span>
-      <span class="detail-score ${scoreCls(val)}">${fmtVal(val)}</span>
-    </div>`;
-  };
-  const mkSub = (label, val, bg) => val ? `
-    <div class="detail-row" style="background:${bg};border-radius:6px;padding:6px 8px;margin-top:2px">
+  const baris = (badge, cls, label, val, extra) => `<div class="detail-row">
+      <span class="badge-type ${cls}">${badge}</span>
+      <span class="detail-label">${label}${extra ? `<div style="font-size:11px;color:#999;margin-top:1px">${extra}</div>` : ''}</span>
+      <span class="detail-score ${scoreCls(val)}">${f1(val)}</span></div>`;
+  const sub = (label, val, bg) => `<div class="detail-row" style="background:${bg};border-radius:6px;padding:6px 8px;margin-top:2px">
       <span style="font-size:11px;font-weight:700;color:#555;flex:1">${label}</span>
-      <span class="detail-score ${scoreCls(val)}">${fmtVal(val)}</span>
-    </div>` : '';
+      <span class="detail-score ${scoreCls(val)}">${f1(val)}</span></div>`;
+  const judul = (t, first) => `<div class="detail-section-label" style="margin-top:${first ? 4 : 12}px">${t}</div>`;
 
   let html = '';
-  semuaMapel().forEach((m, mi) => {
-    // Mapel tambahan (Hadist & Tahfizh) tidak punya rincian Sumatif 1-6 —
-    // yang ada hanya Mid, UAS, dan Nilai Akhir dari modulnya masing-masing.
-    const ext = isExtra(m.key);
-    const g = k => ext ? 0 : getV(gRow, m.key, k);
-    const s1=g('S1'), s2=g('S2'), s3=g('S3'), s4=g('S4'), s5=g('S5'), s6=g('S6');
-    const rataS=g('RATA_S'), remidiMid=g('REMIDI_MID'), remidiUas=g('REMIDI_UAS');
-    const midV = ext ? getExtra(gNIS, m.key, 'mid') : g('MID');
-    const uasV = ext ? getExtra(gNIS, m.key, 'uas') : g('UAS');
-    const naV  = naMapel(gRow, gNIS, m.key);
-
-    const hasSumatif = [s1,s2,s3,s4,s5,s6].some(v=>v>0);
-    const hasData  = hasSumatif||midV||uasV||naV;
-
-    // Tampilkan nilai akhir di header kartu (jika ada), atau rata-rata sumatif
-    const displayVal = naV || rataS || 0;
-    const naDisplay  = displayVal > 0 ? displayVal.toFixed(2) : '—';
+  hasilList.forEach((h, mi) => {
+    const m = semuaMapel()[mi];
     const guru = gGuru[m.key] || '';
+    const tagRapor = masukRapor(m.key) ? '' :
+      `<span style="font-size:10px;background:#f3f4f6;color:#888;border-radius:8px;padding:1px 7px;margin-left:6px;font-weight:600">tidak masuk rapor</span>`;
+    const tampilNilai = h.nilai > 0 ? String(h.nilai) : '—';
+    let body = '';
+
+    if (h.nilai > 0) {
+      let first = true;
+      if (h.lm.length) {
+        body += judul('Sumatif Lingkup Materi (LM)', first); first = false;
+        h.lm.forEach(x => { body += baris('LM ' + x.slot, 'badge-tugas', 'Sumatif LM ' + x.slot, x.nilai, x.nama ? esc(x.nama) : ''); });
+        body += sub('Rata-rata Sumatif LM', h.rataLM, '#f8fafd');
+      }
+      if (h.tp.length) {
+        body += judul('Tujuan Pembelajaran (TP)', first); first = false;
+        h.tp.forEach(x => { body += baris('TP ' + (x.ke || ''), 'badge-ulangan', 'Nilai TP ' + (x.ke || ''), x.nilai, x.teks ? esc(x.teks) : ''); });
+        body += sub('Rata-rata TP', h.rataTP, '#f6fbf8');
+      }
+      if (h.mid && (h.mid.asli > 0 || h.mid.remidi > 0 || h.uas.asli > 0 || h.uas.remidi > 0)) {
+        body += judul('Ujian Semester' + (h.kkm ? ` · KKM ${h.kkm}` : ''), first); first = false;
+        const ketMid = h.mid.remidi > 0
+          ? (h.mid.pakaiRemidi ? `Asli ${f1(h.mid.asli)} di bawah KKM → diganti Remidi ${f1(h.mid.remidi)}` : `Remidi ${f1(h.mid.remidi)} tidak dipakai (nilai asli sudah ≥ KKM)`) : '';
+        if (h.mid.asli > 0 || h.mid.remidi > 0) body += baris('MID', 'badge-uts', 'Nilai MID Semester', h.mid.v, ketMid);
+        if (h.jenis === 'akhir' && (h.uas.asli > 0 || h.uas.remidi > 0)) {
+          const ketUas = h.uas.remidi > 0
+            ? (h.uas.pakaiRemidi ? `Asli ${f1(h.uas.asli)} di bawah KKM → diganti Remidi ${f1(h.uas.remidi)}` : `Remidi ${f1(h.uas.remidi)} tidak dipakai (nilai asli sudah ≥ KKM)`) : '';
+          body += baris('UAS', 'badge-uas', 'Nilai UAS Semester', h.uas.v, ketUas);
+        } else if (h.jenis === 'tengah') {
+          body += `<div style="font-size:11px;color:#aaa;padding:6px 0">UAS belum dihitung pada tampilan Raport Tengah Semester.</div>`;
+        }
+      }
+      // ── Perhitungan ──
+      const n = h.komp.length;
+      const rumus = h.komp.map(x => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0"><span>${x.lbl}</span><b>${f1(x.v)}</b></div>`).join('');
+      const jml = h.komp.reduce((a, x) => a + x.v, 0);
+      body += judul('Asal Nilai di Rapor', first);
+      body += `<div style="background:#f8fafd;border-radius:8px;padding:10px 12px;font-size:12px;color:#444">
+        ${rumus}
+        <div style="border-top:1px dashed #cfd8e3;margin:6px 0 4px"></div>
+        <div style="display:flex;justify-content:space-between;font-size:12px"><span>${n > 1 ? `Jumlah ${n} komponen ÷ ${n}` : 'Komponen tunggal'}</span><b>${n > 1 ? `${f1(jml)} ÷ ${n} = ${f1(h.hitung)}` : f1(h.hitung)}</b></div>
+        ${h.dariSheet && Math.abs(h.hitung - h.na1) > 0.05 ? `<div style="font-size:11px;color:#b45309;margin-top:4px">Nilai Akhir pada data guru: ${f1(h.na1)} (angka inilah yang dipakai rapor)</div>` : ''}
+        <div style="display:flex;justify-content:space-between;font-size:12px;margin-top:4px"><span>Dibulatkan (≥ ,5 naik)</span><b>${f1(h.na1)} → ${h.nilai}</b></div>
+      </div>
+      <div style="margin-top:8px;padding:10px 14px;background:linear-gradient(90deg,#f0f7ff,#f8fafd);border-radius:8px;border-left:3px solid ${barColor(h.nilai)};display:flex;justify-content:space-between;align-items:center">
+        <span style="font-size:12px;font-weight:700;color:#444">✅ Nilai di Rapor ${h.jenis === 'tengah' ? '(Tengah Semester)' : '(Akhir Semester)'}</span>
+        <span style="font-size:22px;font-weight:800;color:${barColor(h.nilai)}">${h.nilai}</span>
+      </div>
+      ${masukRapor(m.key) ? '' : '<div style="font-size:11px;color:#999;margin-top:6px">Mapel ini tidak tercantum di rapor, jadi tidak ikut rata-rata.</div>'}`;
+    } else {
+      body = `<div style="text-align:center;padding:14px;font-size:12px;color:#bbb">${gJenis === 'tengah' ? 'Nilai MID belum tersedia' : 'Nilai belum tersedia'}</div>`;
+    }
 
     html += `
     <div class="mapel-card" id="card-${mi}">
       <div class="mapel-header" onclick="toggleCard(${mi})">
         <div class="mapel-icon" style="background:${m.bg};font-size:20px">${m.icon}</div>
         <div class="mapel-info">
-          <div class="mapel-name">${m.nama}</div>
+          <div class="mapel-name">${m.nama}${tagRapor}</div>
           <div class="mapel-guru">${guru ? '👤 ' + guru : ''}</div>
         </div>
-        <div class="mapel-avg ${avgCls(displayVal)}">${naDisplay}</div>
+        <div class="mapel-avg ${avgCls(h.nilai)}">${tampilNilai}</div>
       </div>
-      <div class="mapel-body">
-        ${hasSumatif ? `
-          <div class="detail-section-label">Sumatif Lingkup Materi</div>
-          ${mkRow('S 1','badge-tugas','Sumatif Lingkup Materi 1',s1)}
-          ${mkRow('S 2','badge-tugas','Sumatif Lingkup Materi 2',s2)}
-          ${mkRow('S 3','badge-tugas','Sumatif Lingkup Materi 3',s3)}
-          ${mkRow('S 4','badge-tugas','Sumatif Lingkup Materi 4',s4)}
-          ${mkRow('S 5','badge-tugas','Sumatif Lingkup Materi 5',s5)}
-          ${mkRow('S 6','badge-tugas','Sumatif Lingkup Materi 6',s6)}
-          ${mkSub('Rata-rata Sumatif', rataS, '#f8fafd')}
-        ` : ''}
-        ${(midV||uasV) ? `
-          <div class="detail-section-label" style="margin-top:${hasSumatif?'10px':'4px'}">Ujian Semester</div>
-          ${mkRow('MID','badge-uts','Nilai MID Semester',midV)}
-          ${remidiMid ? mkRow('R','badge-ulangan','Remidi MID',remidiMid) : ''}
-          ${mkRow('UAS','badge-uas','Nilai UAS Semester',uasV)}
-          ${remidiUas ? mkRow('R','badge-ulangan','Remidi UAS',remidiUas) : ''}
-        ` : ''}
-        ${naV ? `
-          <div style="margin-top:12px;padding:10px 14px;background:linear-gradient(90deg,#f0f7ff,#f8fafd);border-radius:8px;border-left:3px solid ${barColor(naV)};display:flex;justify-content:space-between;align-items:center">
-            <span style="font-size:12px;font-weight:700;color:#444">✅ Nilai Akhir</span>
-            <span style="font-size:20px;font-weight:800;color:${barColor(naV)}">${naV.toFixed(2)}</span>
-          </div>
-        ` : ''}
-        ${!hasData ? '<div style="text-align:center;padding:14px;font-size:12px;color:#bbb">Nilai belum tersedia</div>' : ''}
-      </div>
+      <div class="mapel-body">${body}</div>
       <div class="toggle-btn" onclick="toggleCard(${mi})">
         <svg viewBox="0 0 12 12" fill="none"><path d="M2 4l4 4 4-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Lihat rincian
       </div>
     </div>`;
   });
-
   grid.innerHTML = html;
 }
 
-// ── Render tabel rekapitulasi ─────────────────────────────────
+// ── Tabel rekapitulasi (hanya mapel yang ada di rapor) ──
 function renderRaportTable() {
   const tbody  = document.getElementById('raport-tbody');
   const rataEl = document.getElementById('raport-avg-val');
   const predEl = document.getElementById('raport-predikat');
   if (!gRow) return;
-
-  let totalNA = 0, countNA = 0, html = '';
-
-  semuaMapel().forEach((m, mi) => {
-    const ext = isExtra(m.key);
-    const g = k => ext ? 0 : getV(gRow, m.key, k);
-    const rataS = g('RATA_S');
-    const midV = ext ? getExtra(gNIS, m.key, 'mid') : g('MID');
-    const uasV = ext ? getExtra(gNIS, m.key, 'uas') : g('UAS');
-    const naV  = naMapel(gRow, gNIS, m.key);
-    if (!rataS && !midV && !uasV && !naV) return;
-
-    const pred = predLabel(naV);
-    const pct  = Math.round(naV);
-    if (naV > 0) { totalNA += naV; countNA++; }
-
-    const td = (v, bold) => v
-      ? `<td class="${scoreCls(v)}" style="${bold?'font-weight:700':''}"> ${fmtVal(v)}</td>`
-      : `<td style="color:#ddd">—</td>`;
-
+  const hasilList = hitungSemua(gRow, gNIS, gJenis);
+  const rs = ringkasan(hasilList);
+  let no = 0, html = '';
+  hasilList.forEach(h => {
+    if (!masukRapor(h.key) || !(h.nilai > 0)) return;
+    no++;
+    const pred = predLabel(h.nilai);
     html += `<tr>
-      <td style="color:#bbb;font-size:12px">${countNA}</td>
-      <td style="font-weight:600;color:#1a1a2e">${m.nama}</td>
-      <td class="${naV?scoreCls(naV):''}" style="font-weight:800;font-size:15px">${naV>0?naV.toFixed(2):'—'}</td>
-      <td>
-        <div style="display:flex;align-items:center;gap:8px">
-          <div class="prog-bar-wrap"><div class="prog-bar" style="width:${pct}%;background:${barColor(naV)}"></div></div>
-          <span style="font-size:11px;color:#bbb">${pct}%</span>
-        </div>
-      </td>
+      <td style="color:#bbb;font-size:12px">${no}</td>
+      <td style="font-weight:600;color:#1a1a2e">${h.nama}</td>
+      <td class="${scoreCls(h.nilai)}" style="font-weight:800;font-size:15px">${h.nilai}</td>
+      <td><div style="display:flex;align-items:center;gap:8px">
+        <div class="prog-bar-wrap"><div class="prog-bar" style="width:${h.nilai}%;background:${barColor(h.nilai)}"></div></div>
+        <span style="font-size:11px;color:#bbb">${h.nilai}%</span></div></td>
       <td><span class="predikat-badge ${pred.cls}">${pred.label}</span></td>
     </tr>`;
   });
-
   if (tbody) tbody.innerHTML = html || '<tr><td colspan="5" style="text-align:center;color:#bbb;padding:20px">Nilai belum tersedia</td></tr>';
-
-  // Rata-rata & predikat SELALU dihitung dari mapel yang tampil di sini.
-  // Kolom RATA-RATA/PREDIKAT di sheet REKAP sengaja TIDAK dipakai karena masih
-  // memakai pembagi 12 (termasuk mapel yang belum dinilai), sehingga hasilnya
-  // berbeda dengan yang terlihat siswa.
-  const rata = countNA ? totalNA / countNA : 0;
-  if (rataEl) rataEl.textContent = fmtRata(rata);
-  if (predEl) predEl.textContent = predikatKeseluruhan(rata);
-  return rata;
+  if (rataEl) rataEl.textContent = rs.rata > 0 ? String(rs.rata) : '—';
+  if (predEl) predEl.textContent = rs.predikat;
+  return rs;
 }
+
+function renderSemua() {
+  if (!gRow) return;
+  const hasilList = hitungSemua(gRow, gNIS, gJenis);
+  const rs = ringkasan(hasilList);
+  renderSummary(hasilList.filter(h => masukRapor(h.key)).map(h => h.nilai), rs.rata, rs.predikat);
+  renderMapelGrid();
+  renderRaportTable();
+
+  const jenisTxt = gJenis === 'tengah' ? 'Tengah Semester' : 'Akhir Semester';
+  const smt = gSemester === 'genap' ? 'Genap' : 'Ganjil';
+  const titleEl = document.querySelector('.raport-title');
+  if (titleEl) titleEl.textContent = `Rekapitulasi Nilai — Raport ${jenisTxt} ${smt} ${gTahunAjaran}`;
+  document.getElementById('tab-tengah').classList.toggle('active', gJenis === 'tengah');
+  document.getElementById('tab-akhir').classList.toggle('active', gJenis === 'akhir');
+  const note = document.getElementById('jenis-note');
+  if (note) note.textContent = gJenis === 'tengah'
+    ? 'Tampilan Tengah Semester: dihitung dari Sumatif LM, TP, dan MID (UAS belum dihitung).'
+    : 'Tampilan Akhir Semester: Sumatif LM, TP, MID, dan UAS (nilai sama dengan rapor).';
+
+  // Peringkat — rumus yang sama dengan rata-rata rapor
+  const iNIS = 0;
+  const rataList = gDataRows.map(r => {
+    const nisR = String(r[iNIS] || '').trim();
+    return { nis: nisR, rata: ringkasan(hitungSemua(r, nisR, gJenis)).rata };
+  }).filter(x => x.rata > 0);
+  const kelasSaya = (PETA_KELAS_SISWA[String(gNIS).trim()] || gKelasSekarang || '').trim();
+  const pr = hitungPeringkat(rataList, String(gNIS).trim(), PETA_KELAS_SISWA, kelasSaya);
+  const rankEl = document.getElementById('raport-rank');
+  if (rankEl && pr.umum > 0) {
+    let teks = `🏆 Peringkat #${pr.umum} dari ${pr.totalUmum} siswa` + (pr.seriUmum ? ` (seri dengan ${pr.seriUmum} siswa lain)` : '');
+    if (pr.kelas > 0) teks += `<div style="margin-top:4px">🎓 Peringkat #${pr.kelas} dari ${pr.totalKelas} siswa di Kelas ${kelasSaya}` + (pr.seriKelas ? ` (seri dengan ${pr.seriKelas} siswa lain)` : '') + `</div>`;
+    rankEl.innerHTML = teks;
+  } else if (rankEl) rankEl.innerHTML = '';
+}
+
+function switchJenis(j) { gJenis = j; renderSemua(); }
+
+async function muatNilai(semester) {
+  const nis = gNIS;
+  const grid = document.getElementById('mapel-grid');
+  const kosong = pesan => {
+    if (grid) grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:30px;color:#aaa;font-size:13px">${pesan}</div>`;
+    const tbody = document.getElementById('raport-tbody');
+    if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#bbb;padding:20px">Nilai belum tersedia</td></tr>';
+    renderSummary([], 0, '');
+    gRow = null;
+  };
+  if (grid) grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:#aaa;font-size:13px">⏳ Memuat data nilai…</div>';
+
+  gSemester = semester;
+  const namaSheet = namaSheetNilai(gTahunAjaran, semester);
+  document.getElementById('sem-info').textContent = `Semester ${semester === 'genap' ? 'Genap' : 'Ganjil'} · ${gTahunAjaran}`;
+
+  let rows;
+  try { rows = await fetchNilaiSheet(namaSheet); }
+  catch (e) { return kosong(`📋 Nilai semester ${semester === 'genap' ? 'Genap' : 'Ganjil'} belum tersedia (sheet belum pernah diisi guru).`); }
+
+  const dataRows = rows.slice(2);
+  const { colMap, iNIS, iNAMA } = buildColMap();
+  gColMap = colMap; gColMap._iRataTotal = -1; gColMap._iPredTotal = -1;
+  gDataRows = dataRows;
+
+  gRow = dataRows.find(r => String(r[iNIS] || '').trim() === String(nis).trim());
+  if (!gRow && gNama !== '—') gRow = dataRows.find(r => (r[iNAMA] || '').trim().toUpperCase() === gNama.toUpperCase());
+  if (!gRow) return kosong('📋 Nilai belum tersedia untuk akun ini.');
+
+  const semesterAktif = semester === 'genap' ? 'genap' : 'ganjil';
+  await Promise.all([
+    muatNilaiExtra(dataRows.map(r => String(r[iNIS] || '').trim()).filter(Boolean), gKelasSekarang, semesterAktif),
+    muatKKMSiswa(),
+    muatTPdanLM(semesterAktif),
+  ]);
+  // NIS di sheet bisa berbeda dari NIS login bila ditemukan lewat nama
+  const nisBaris = String(gRow[iNIS] || '').trim();
+  if (nisBaris) gNIS = nisBaris;
+
+  // Default tampilan: Akhir Semester bila UAS sudah ada, kalau belum → Tengah Semester
+  gJenis = adaUAS(gRow, gNIS) ? 'akhir' : 'tengah';
+  renderSemua();
+}
+
+
+// ── Render tabel rekapitulasi ─────────────────────────────────
 
 // ── Load GURU → wali kelas ────────────────────────────────────
 // Kolom: NIP(0)|NAMA(1)|WALI KELAS(2)|MAPEL(3)|PASSWORD(4)|STATUS(5)
@@ -1045,82 +1284,6 @@ async function loadJadwal(kelasLogin) {
 // ── Main loader ───────────────────────────────────────────────
 // Muat & render data NILAI untuk 1 semester tertentu (dalam tahun ajaran yang
 // SEDANG BERJALAN) — dipanggil saat load pertama & saat ganti tab semester.
-async function muatNilai(semester) {
-  const nis = gNIS;
-  const grid = document.getElementById('mapel-grid');
-  if (grid) grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:#aaa;font-size:13px">⏳ Memuat data nilai…</div>';
-
-  gSemester = semester;
-  const namaSheet = namaSheetNilai(gTahunAjaran, semester);
-  document.getElementById('sem-info').textContent = `Semester ${semester === 'genap' ? 'Genap' : 'Ganjil'} · ${gTahunAjaran}`;
-  const titleEl = document.querySelector('.raport-title');
-  if (titleEl) titleEl.textContent = `Rekapitulasi Nilai — Raport Semester ${semester === 'genap' ? 'Genap' : 'Ganjil'} ${gTahunAjaran}`;
-
-  let rows;
-  try {
-    rows = await fetchNilaiSheet(namaSheet);
-  } catch (e) {
-    if (grid) grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:30px;color:#aaa;font-size:13px">📋 Nilai semester ${semester === 'genap' ? 'Genap' : 'Ganjil'} belum tersedia (sheet belum pernah diisi guru).</div>`;
-    const tbody = document.getElementById('raport-tbody');
-    if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#bbb;padding:20px">Nilai belum tersedia</td></tr>';
-    renderSummary([], 0, '');
-    return;
-  }
-
-  const dataRows = rows.slice(2); // baris 1-2 = judul mapel & sub-header, data mulai baris 3
-  const { colMap, iNIS, iNAMA } = buildColMap();
-  gColMap = colMap;
-  gColMap._iRataTotal = -1;
-  gColMap._iPredTotal = -1;
-
-  gRow = dataRows.find(r => String(r[iNIS]||'').trim() === String(nis).trim());
-  if (!gRow && gNama !== '—') {
-    gRow = dataRows.find(r => (r[iNAMA]||'').trim().toUpperCase() === gNama.toUpperCase());
-  }
-
-  if (!gRow) {
-    if (grid) grid.innerHTML = '<div style="grid-column:1/-1;text-align:center;padding:30px;color:#aaa;font-size:13px">📋 Nilai belum tersedia untuk akun ini.</div>';
-    const tbody = document.getElementById('raport-tbody');
-    if (tbody) tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#bbb;padding:20px">Nilai belum tersedia</td></tr>';
-    renderSummary([], 0, '');
-    return;
-  }
-
-  // Ambil dulu nilai Hadist & Tahfizh SELURUH siswa (sekali panggil, dipakai
-  // untuk tampilan siswa ini sekaligus perhitungan peringkat).
-  const semesterAktif = (gSemester || '').toLowerCase().includes('genap') ? 'genap' : 'ganjil';
-  await muatNilaiExtra(
-    dataRows.map(r => String(r[iNIS] || '').trim()).filter(Boolean),
-    gKelasSekarang, semesterAktif
-  );
-
-  // Render semua
-  const naVals = semuaMapel().map(m => naMapel(gRow, nis, m.key));
-  const { rata, predikat } = hitungRataDanPredikat(gRow, nis);
-  renderSummary(naVals, rata, predikat);
-  renderMapelGrid();
-  renderRaportTable();
-
-  // Peringkat (dibandingkan semua siswa di sheet semester yang sama)
-  const rataList = dataRows
-    .map(r => {
-      const nisR = String(r[iNIS]||'').trim();
-      const naAll = semuaMapel().map(m => naMapel(r, nisR, m.key)).filter(v=>v>0);
-      const rata = naAll.length ? naAll.reduce((a,b)=>a+b,0)/naAll.length : 0;
-      return { nis: nisR, rata: Math.round(rata * 100) / 100 };   // dibulatkan 2 desimal = angka yang tampil di rapor
-    })
-    .filter(x => x.rata > 0);
-
-  const kelasSaya = (PETA_KELAS_SISWA[String(nis).trim()] || gKelasSekarang || '').trim();
-  const pr = hitungPeringkat(rataList, String(nis).trim(), PETA_KELAS_SISWA, kelasSaya);
-
-  const rankEl = document.getElementById('raport-rank');
-  if (rankEl && pr.umum > 0) {
-    let teks = `🏆 Peringkat #${pr.umum} dari ${pr.totalUmum} siswa` + (pr.seriUmum ? ` (seri dengan ${pr.seriUmum} siswa lain)` : '');
-    if (pr.kelas > 0) teks += `<div style="margin-top:4px">🎓 Peringkat #${pr.kelas} dari ${pr.totalKelas} siswa di Kelas ${kelasSaya}` + (pr.seriKelas ? ` (seri dengan ${pr.seriKelas} siswa lain)` : '') + `</div>`;
-    rankEl.innerHTML = teks;
-  } else if (rankEl) rankEl.innerHTML = '';
-}
 
 // Peringkat otomatis dari rata-rata Nilai Akhir (sama dengan "Rata-rata Keseluruhan" di rapor).
 // Siswa dengan rata-rata SAMA berbagi peringkat yang sama (mis. 1, 1, 3) — tidak ada yang "kalah" hanya karena urutan baris.
@@ -1238,7 +1401,7 @@ async function loadAll() {
 
 // ── Semester switch — beneran fetch ulang, bukan cuma ganti teks ──
 async function switchSem(el, semester) {
-  document.querySelectorAll('.sem-tab').forEach(t => t.classList.remove('active'));
+  el.parentElement.querySelectorAll('.sem-tab').forEach(t => t.classList.remove('active'));
   el.classList.add('active');
   await muatNilai(semester);
 }

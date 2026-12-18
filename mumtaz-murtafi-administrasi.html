@@ -234,7 +234,6 @@
       <button class="btn-outline" onclick="window.print()">🖨 Cetak Daftar</button>
       <button class="btn-primary" onclick="cetakPiagam()">🏅 Cetak Piagam</button>
     </div>
-    <div id="panel-periksa" class="no-print"></div>
     <div class="lembar" id="lembar"></div>
   </div>
 
@@ -364,15 +363,13 @@ async function fetchGViz(sheetName, label, ssId, barisHeader) {
 
 async function fetchGVizAman(sheetName, label, ssId, penanda, barisHeader) {
   let h;
-  const sah = x => !(penanda && penanda.length && !penanda.every(k => colIdx(x.cols, k) >= 0));
-  for (let t = 1; t <= 2; t++) { // gagal sesaat? coba sekali lagi sebelum menyerah
-    try { h = await fetchGViz(sheetName, label, ssId, barisHeader); if (sah(h)) return h; }
-    catch (e) { h = null; if (t === 2) { WARN_MUAT.push(`Sheet "${sheetName}" gagal dimuat (${e.message}).`); console.warn(`Lewati "${label}":`, e.message); return { cols: [], rows: [] }; } }
-    await new Promise(r => setTimeout(r, 600));
+  try { h = await fetchGViz(sheetName, label, ssId, barisHeader); }
+  catch (e) { console.warn(`Lewati "${label}":`, e.message); return { cols: [], rows: [] }; }
+  if (penanda && penanda.length && !penanda.every(k => colIdx(h.cols, k) >= 0)) {
+    console.warn(`Sheet "${label}" tidak ditemukan (respons berisi sheet lain).`);
+    return { cols: [], rows: [] };
   }
-  WARN_MUAT.push(`Sheet "${sheetName}" tidak ditemukan atau kolomnya tidak terbaca — nilai dari sheet ini kosong.`);
-  console.warn(`Sheet "${label}" tidak ditemukan (respons berisi sheet lain).`);
-  return { cols: [], rows: [] };
+  return h;
 }
 
 const BARIS_RAPOR = [
@@ -443,12 +440,6 @@ async function muatKKM(kelas) {
 }
 
 let REMIDI_REKAP = {};
-let WARN_MUAT = []; // peringatan sumber data yang gagal dimuat (ditampilkan di atas daftar)
-const ambilJson = async (url) => { // ulang 1x bila gagal / respons tidak valid
-  let err;
-  for (let t = 1; t <= 2; t++) { try { const r = await (await fetch(url)).json(); return r; } catch (e) { err = e; await new Promise(x => setTimeout(x, 600)); } }
-  throw err;
-};
 
 async function muatNilaiRekap(ta, semester) {
   REMIDI_REKAP = {};
@@ -479,8 +470,7 @@ async function muatNilaiModul(daftarNis, kelas, semester) {
   REMIDI_MODUL = {};
   const out = { hadist: {}, tahfizh: {} };
   try {
-    const r = await ambilJson(`${NILAI_HADIST_API_URL}?action=ambil_nilai&kelas=${encodeURIComponent(kelas)}`);
-    if (!r.ok) WARN_MUAT.push(`Nilai Hadits kelas ${kelas} gagal dimuat (${r.error || 'respons tidak valid'}).`);
+    const r = await (await fetch(`${NILAI_HADIST_API_URL}?action=ambil_nilai&kelas=${encodeURIComponent(kelas)}`)).json();
     const kkmHadist = bulatkan(r.kkm) || 0;
     if (r.ok) Object.keys(r.data || {}).forEach(nis => {
       const d = r.data[nis] || {};
@@ -506,11 +496,10 @@ async function muatNilaiModul(daftarNis, kelas, semester) {
       }
       if (v > 0) out.hadist[String(nis).trim()] = v;
     });
-  } catch (e) { WARN_MUAT.push(`Nilai Hadits kelas ${kelas} gagal dimuat (${e.message}).`); console.warn('Nilai Hadist tidak terbaca:', e.message); }
+  } catch (e) { console.warn('Nilai Hadist tidak terbaca:', e.message); }
   try {
     if (daftarNis.length) {
-      const r = await ambilJson(`${SUMATIF_TAHFIZH_API_URL}?action=ambil_kelas&nis_list=${encodeURIComponent(daftarNis.join(','))}&kelas=${encodeURIComponent(kelas)}`);
-      if (!r.ok) WARN_MUAT.push(`Nilai Tahfizh kelas ${kelas} gagal dimuat (${r.error || 'respons tidak valid'}).`);
+      const r = await (await fetch(`${SUMATIF_TAHFIZH_API_URL}?action=ambil_kelas&nis_list=${encodeURIComponent(daftarNis.join(','))}&kelas=${encodeURIComponent(kelas)}`)).json();
       if (r.ok) {
         const data = (r.data && r.data.data) || {};
         const pilih = (a, b) => (b !== null && b !== undefined && b !== '') ? b : a;
@@ -522,7 +511,7 @@ async function muatNilaiModul(daftarNis, kelas, semester) {
         });
       }
     }
-  } catch (e) { WARN_MUAT.push(`Nilai Tahfizh kelas ${kelas} gagal dimuat (${e.message}).`); console.warn('Nilai Tahfizh tidak terbaca:', e.message); }
+  } catch (e) { console.warn('Nilai Tahfizh tidak terbaca:', e.message); }
   return out;
 }
 
@@ -571,16 +560,15 @@ let NAMA_KEPSEK = '';
 // (nilai bulat), persis cara Rapor Bahasa Indonesia menghitungnya.
 function rataSiswa(nis, kelas, nilai, kkm) {
   const tingkat = parseInt(String(kelas).match(/\d+/) || [0], 10);
-  const angka = [], kosong = [];
+  const angka = [];
   BARIS_RAPOR.forEach(b => {
     if (b.grup || !b.key) return;
     if (b.key === 'ipas' && tingkat <= 2) return; // kelas 1-2 belum ada IPAS
     const n = bulatkan(nilai[b.key]);
-    if (n > 0) angka.push(n); else kosong.push(b.nama.replace(/^[a-z]\.\s+/i, ''));
+    if (n > 0) angka.push(n);
   });
-  if (!angka.length) return { rata: 0, rataAsli: 0, jumlahMapel: 0, kosong };
-  const rataAsli = angka.reduce((a, b) => a + b, 0) / angka.length;
-  return { rata: Math.round(rataAsli), rataAsli, jumlahMapel: angka.length, kosong };
+  if (!angka.length) return { rata: 0, jumlahMapel: 0 };
+  return { rata: Math.round(angka.reduce((a, b) => a + b, 0) / angka.length), jumlahMapel: angka.length };
 }
 
 async function kumpulkanKelas(kelas, ta, semester) {
@@ -595,8 +583,9 @@ async function kumpulkanKelas(kelas, ta, semester) {
     nilai.hadist = modul.hadist[s.nis] || 0;
     nilai.tahfizh = modul.tahfizh[s.nis] || 0;
     const r = rataSiswa(s.nis, kelas, nilai, kkm);
-    return { ...s, rata: r.rata, rataAsli: r.rataAsli, jumlahMapel: r.jumlahMapel, kosong: r.kosong };
-  });
+    return { ...s, rata: r.rata, jumlahMapel: r.jumlahMapel };
+  }).filter(s => s.rata >= AMBANG_MUMTAZ_MURTAFI)
+    .sort((a, b) => b.rata - a.rata || a.nama.localeCompare(b.nama));
 }
 
 
@@ -691,47 +680,15 @@ async function tampilkan() {
     // Dikerjakan satu kelas demi satu kelas supaya tidak membanjiri server
     // dengan belasan permintaan sekaligus.
     const hasil = [];
-    WARN_MUAT = [];
     for (const k of daftarKelas) {
       btn.textContent = `Memuat ${k}…`;
-      const semua = await kumpulkanKelas(k, ta, semester);
-      const lolos = semua.filter(s => s.rata >= AMBANG_MUMTAZ_MURTAFI).sort((a, b) => b.rata - a.rata || a.nama.localeCompare(b.nama));
-      hasil.push({ kelas: k, siswa: lolos, semua });
+      hasil.push({ kelas: k, siswa: await kumpulkanKelas(k, ta, semester) });
     }
     HASIL_TERAKHIR = { hasil, ta, semester, jenis };
     render(hasil, ta, semester, jenis);
-    tampilkanPeriksa(hasil);
   } catch (e) {
     alert('Gagal menyusun daftar: ' + e.message);
   } finally { btn.disabled = false; btn.textContent = 'Tampilkan Daftar'; }
-}
-
-// Peringatan sumber data + daftar siswa yang "nyaris" atau datanya belum lengkap,
-// supaya TU bisa melihat sebabnya bila ada siswa yang diperkirakan masuk tetapi tidak muncul.
-function tampilkanPeriksa(hasil) {
-  const el = document.getElementById('panel-periksa');
-  const warn = [...new Set(WARN_MUAT)];
-  const lolosNis = new Set(hasil.flatMap(h => h.siswa.map(s => s.nis)));
-  const perlu = [];
-  hasil.forEach(h => (h.semua || []).forEach(s => {
-    if (lolosNis.has(s.nis)) return;
-    const nyaris = s.rataAsli >= 93;               // 93,0–94,49 → dibulatkan di bawah 95
-    const kurang = s.jumlahMapel > 0 && s.kosong.length > 0 && s.rataAsli >= 90;
-    if (nyaris || kurang) perlu.push({ kelas: h.kelas, s });
-  }));
-  // siswa yang lolos tetapi datanya belum lengkap juga ditandai
-  const lolosKurang = hasil.flatMap(h => h.siswa.filter(s => s.kosong.length).map(s => ({ kelas: h.kelas, s })));
-  let html = '';
-  if (warn.length) html += `<div style="border:1.5px solid #f59e0b;background:#fffbeb;border-radius:10px;padding:10px 14px;margin-bottom:10px;font-size:12.5px;color:#92400e"><b>⚠ Sebagian data gagal dimuat — daftar bisa tidak lengkap.</b> Klik <b>Tampilkan Daftar</b> sekali lagi.<ul style="margin:6px 0 0 18px">${warn.map(w => `<li>${w}</li>`).join('')}</ul></div>`;
-  if (perlu.length || lolosKurang.length) {
-    const baris = (x, ket) => `<tr><td>${x.kelas}</td><td>${x.s.nis}</td><td>${x.s.nama}</td><td style="text-align:center">${x.s.rataAsli ? x.s.rataAsli.toFixed(2) : '-'}</td><td style="text-align:center">${x.s.rata}</td><td>${x.s.kosong.length ? 'Belum ada nilai: ' + x.s.kosong.join(', ') : '-'}</td><td>${ket}</td></tr>`;
-    html += `<details style="border:1px solid #cbd5e1;background:#f8fafc;border-radius:10px;padding:8px 14px;margin-bottom:10px;font-size:12.5px"><summary style="cursor:pointer;font-weight:700;color:#334155">🔍 Perlu dicek (${perlu.length + lolosKurang.length} siswa) — nyaris 95 atau nilai belum lengkap</summary>
-      <div style="overflow:auto;margin-top:8px"><table style="width:100%;border-collapse:collapse;font-size:12px"><thead><tr style="background:#eef2f7"><th style="padding:4px 6px;text-align:left">Kelas</th><th style="text-align:left">NIS</th><th style="text-align:left">Nama</th><th>Rata asli</th><th>Dibulatkan</th><th style="text-align:left">Mapel kosong</th><th style="text-align:left">Keterangan</th></tr></thead><tbody>
-      ${perlu.map(x => baris(x, x.s.rataAsli >= 93 && !x.s.kosong.length ? 'Belum mencapai 95' : (x.s.kosong.length ? 'Rata-rata dihitung dari mapel yang sudah ada' : 'Belum mencapai 95'))).join('')}
-      ${lolosKurang.map(x => baris(x, 'Masuk daftar, tetapi nilai belum lengkap')).join('')}
-      </tbody></table></div><div style="color:#64748b;margin-top:6px">Rata-rata dihitung dari mapel yang sudah memiliki nilai (sama seperti Rapor Bahasa Indonesia). Bila mapel yang kosong nantinya terisi, rata-rata dan daftar ini ikut berubah.</div></details>`;
-  }
-  el.innerHTML = html;
 }
 
 function render(hasil, ta, semester, jenis) {
