@@ -603,9 +603,9 @@ const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;
 
 const RAPOR_KEYS = ['bind','bing','mtk','ipas','pkn','pjok','arab','adab','fikih','akidah','hadist','tahfizh'];
 const tingkatDari = k => { const m = String(k || '').match(/\d+/); return m ? parseInt(m[0], 10) : 0; };
-function masukRapor(key) {
+function masukRapor(key, kelas) {
   if (!RAPOR_KEYS.includes(key)) return false;
-  if (key === 'ipas' && tingkatDari(gKelas) <= 2) return false;
+  if (key === 'ipas' && tingkatDari(kelas || gKelas) <= 2) return false;
   return true;
 }
 
@@ -615,8 +615,8 @@ let gTPRows = [];              // baris sheet TP (data)
 let gLMRows = [];              // baris sheet Lingkup Materi (data)
 let gDataRows = [];            // baris sheet nilai semester terpilih
 
-function kkmUntuk(key) {
-  const t = tingkatDari(gKelas);
+function kkmUntuk(key, kelas) {
+  const t = tingkatDari(kelas || gKelas);
   const def = MAPEL_DEF.find(m => m.key === key);
   if (!def || !t) return 0;
   for (const r of gKKMRows) {
@@ -651,7 +651,7 @@ function namaLM(idx, slot) {
 }
 
 // Hitung satu mapel → objek rincian. jenis: 'tengah' | 'akhir'
-function hitungMapel(m, row, nis, jenis) {
+function hitungMapel(m, row, nis, jenis, kelas) {
   const key = m.key, idx = MAPEL_DEF.findIndex(x => x.key === key);
   const hasil = { key, nama: m.nama, jenis, nilai: 0, na1: 0, lm: [], rataLM: 0, tp: [], rataTP: 0,
                   mid: null, uas: null, kkm: 0, komp: [], catatan: '', ekstra: isExtra(key) };
@@ -697,7 +697,7 @@ function hitungMapel(m, row, nis, jenis) {
   // ── mapel dari sheet NILAI ──
   if (!row) return hasil;
   const g = k => getV(row, key, k);
-  hasil.kkm = kkmUntuk(key);
+  hasil.kkm = kkmUntuk(key, kelas);
   ['S1','S2','S3','S4','S5','S6'].forEach((k, i) => {
     const v = g(k);
     if (v > 0) hasil.lm.push({ slot: i + 1, nama: namaLM(idx, i + 1), nilai: v });
@@ -727,9 +727,9 @@ function hitungMapel(m, row, nis, jenis) {
   hasil.nilai = bulatkan(hasil.na1);
   return hasil;
 }
-function hitungSemua(row, nis, jenis) { return semuaMapel().map(m => hitungMapel(m, row, nis, jenis)); }
-function ringkasan(hasilList) {
-  const v = hasilList.filter(h => masukRapor(h.key) && h.nilai > 0).map(h => h.nilai);
+function hitungSemua(row, nis, jenis, kelas) { return semuaMapel().map(m => hitungMapel(m, row, nis, jenis, kelas)); }
+function ringkasan(hasilList, kelas) {
+  const v = hasilList.filter(h => masukRapor(h.key, kelas) && h.nilai > 0).map(h => h.nilai);
   const r = v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : 0;
   return { rata: r, jumlah: v.length, predikat: predikatKeseluruhan(r) };
 }
@@ -1164,19 +1164,29 @@ function renderSemua() {
     ? 'Tampilan Tengah Semester: dihitung dari Sumatif LM, TP, dan MID (UAS belum dihitung).'
     : 'Tampilan Akhir Semester: Sumatif LM, TP, MID, dan UAS (nilai sama dengan rapor).';
 
-  // Peringkat — rumus yang sama dengan rata-rata rapor
-  const iNIS = 0;
-  const rataList = gDataRows.map(r => {
-    const nisR = String(r[iNIS] || '').trim();
-    return { nis: nisR, rata: ringkasan(hitungSemua(r, nisR, gJenis)).rata };
-  }).filter(x => x.rata > 0);
+  // Peringkat — URUTAN TUNGGAL TANPA SERI (lihat susunPeringkat)
   const kelasSaya = (PETA_KELAS_SISWA[String(gNIS).trim()] || gKelasSekarang || '').trim();
-  const pr = hitungPeringkat(rataList, String(gNIS).trim(), PETA_KELAS_SISWA, kelasSaya);
+  const daftar = gDataRows.map(r => {
+    const nisR = String(r[0] || '').trim();
+    const kelasR = kelasPadaTahunAjaran(PETA_KELAS_SISWA[nisR] || '', gTahunAjaranAktif, gTahunAjaran);
+    const hs = hitungSemua(r, nisR, gJenis, kelasR);
+    const ikut = hs.filter(h => masukRapor(h.key, kelasR) && h.nilai > 0);
+    const asli = {}; ikut.forEach(h => { asli[h.key] = h.na1; });
+    return { nis: nisR, nama: String(r[1] || '').trim(), kelas: (PETA_KELAS_SISWA[nisR] || '').trim(),
+             rataAsli: ikut.length ? ikut.reduce((a, h) => a + h.na1, 0) / ikut.length : 0, asli };
+  }).filter(x => x.rataAsli > 0);
+  const pr = susunPeringkat(daftar, String(gNIS).trim(), kelasSaya);
   const rankEl = document.getElementById('raport-rank');
   if (rankEl && pr.umum > 0) {
-    let teks = `🏆 Peringkat #${pr.umum} dari ${pr.totalUmum} siswa` + (pr.seriUmum ? ` (seri dengan ${pr.seriUmum} siswa lain)` : '');
-    if (pr.kelas > 0) teks += `<div style="margin-top:4px">🎓 Peringkat #${pr.kelas} dari ${pr.totalKelas} siswa di Kelas ${kelasSaya}` + (pr.seriKelas ? ` (seri dengan ${pr.seriKelas} siswa lain)` : '') + `</div>`;
-    rankEl.innerHTML = teks;
+    rankEl.innerHTML = `🏆 Peringkat #${pr.umum} dari ${pr.totalUmum} siswa`
+      + (pr.kelas > 0 ? `<div style="margin-top:4px">🎓 Peringkat #${pr.kelas} dari ${pr.totalKelas} siswa di Kelas ${esc(kelasSaya)}</div>` : '')
+      + `<div style="margin-top:6px;font-size:11px;font-weight:500;color:#555">Rata-rata murni (sebelum pembulatan): <b>${pr.rataMurni.toFixed(2).replace('.', ',')}</b></div>`
+      + `<details style="margin-top:6px;font-size:11px;font-weight:500;color:#555"><summary style="cursor:pointer;font-weight:700;color:#1a4f8a">Cara penentuan peringkat</summary>`
+      + `<ol style="margin:6px 0 0 16px;padding:0;line-height:1.5">`
+      + `<li>Rata-rata <b>murni</b> semua mapel rapor (nilai asli sebelum dibulatkan, jadi dua siswa yang tertulis sama-sama ${rs.rata} di rapor tetap bisa berbeda).</li>`
+      + `<li>Jika masih sama: nilai asli mapel berurutan — ${URUTAN_BANDING.map(k => (semuaMapel().find(m => m.key === k) || {}).nama).join(' → ')}.</li>`
+      + `<li>Jika masih sama: urutan nama (A–Z), lalu NIS.</li></ol>`
+      + `<div style="margin-top:4px">Dengan aturan ini setiap siswa mendapat satu nomor peringkat yang berbeda.</div></details>`;
   } else if (rankEl) rankEl.innerHTML = '';
 }
 
@@ -1285,24 +1295,37 @@ async function loadJadwal(kelasLogin) {
 // Muat & render data NILAI untuk 1 semester tertentu (dalam tahun ajaran yang
 // SEDANG BERJALAN) — dipanggil saat load pertama & saat ganti tab semester.
 
-// Peringkat otomatis dari rata-rata Nilai Akhir (sama dengan "Rata-rata Keseluruhan" di rapor).
-// Siswa dengan rata-rata SAMA berbagi peringkat yang sama (mis. 1, 1, 3) — tidak ada yang "kalah" hanya karena urutan baris.
-// - umum  : dibandingkan seluruh siswa yang sudah punya nilai di semester itu
-// - kelas : hanya siswa sekelas (kelas terkini dari sheet SISWA lewat petaKelas)
-function hitungPeringkat(daftar, nisSaya, petaKelas, kelasSaya) {
-  const saya = daftar.find(x => x.nis === nisSaya);
-  const hasil = { umum: 0, totalUmum: daftar.length, seriUmum: 0, kelas: 0, totalKelas: 0, seriKelas: 0 };
-  if (!saya) return hasil;
-  const hitung = (list) => ({
-    rank: 1 + list.filter(x => x.rata > saya.rata).length,
-    seri: list.filter(x => x.rata === saya.rata && x.nis !== nisSaya).length,
-  });
-  const u = hitung(daftar);
-  hasil.umum = u.rank; hasil.seriUmum = u.seri;
+// ═══════════════════════════════════════════════════════════════
+//  PERINGKAT — satu urutan, tanpa seri.
+//  Aturan (berurutan, berlaku sama untuk semua siswa):
+//   1. Rata-rata MURNI mapel rapor (nilai asli sebelum dibulatkan), lebih tinggi lebih baik.
+//   2. Seri → bandingkan nilai asli mapel menurut URUTAN_BANDING.
+//   3. Seri → nama (A–Z), lalu NIS (kecil lebih dulu).
+//  Peringkat kelas memakai urutan yang SAMA, jadi konsisten dengan peringkat umum.
+// ═══════════════════════════════════════════════════════════════
+const URUTAN_BANDING = ['akidah','adab','fikih','hadist','tahfizh','arab','pkn','bind','mtk','bing','ipas','pjok'];
+function bandingSiswa(a, b) {
+  const ra = Math.round(a.rataAsli * 1e6), rb = Math.round(b.rataAsli * 1e6);
+  if (ra !== rb) return rb - ra;
+  for (const k of URUTAN_BANDING) {
+    const x = Math.round((a.asli[k] || 0) * 1e6), y = Math.round((b.asli[k] || 0) * 1e6);
+    if (x !== y) return y - x;
+  }
+  const n = a.nama.localeCompare(b.nama, 'id', { sensitivity: 'base' });
+  if (n !== 0) return n;
+  return String(a.nis).localeCompare(String(b.nis), 'id', { numeric: true });
+}
+function susunPeringkat(daftar, nisSaya, kelasSaya) {
+  const hasil = { umum: 0, totalUmum: daftar.length, kelas: 0, totalKelas: 0, rataMurni: 0 };
+  const urut = daftar.slice().sort(bandingSiswa);
+  const i = urut.findIndex(x => x.nis === nisSaya);
+  if (i < 0) return hasil;
+  hasil.umum = i + 1;
+  hasil.rataMurni = urut[i].rataAsli;
   if (kelasSaya) {
-    const sekelas = daftar.filter(x => (petaKelas[x.nis] || '').trim().toUpperCase() === kelasSaya.toUpperCase());
-    const k = hitung(sekelas);
-    hasil.kelas = k.rank; hasil.seriKelas = k.seri; hasil.totalKelas = sekelas.length;
+    const sekelas = urut.filter(x => x.kelas.toUpperCase() === kelasSaya.toUpperCase());
+    hasil.totalKelas = sekelas.length;
+    hasil.kelas = sekelas.findIndex(x => x.nis === nisSaya) + 1;
   }
   return hasil;
 }
