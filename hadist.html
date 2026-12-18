@@ -435,6 +435,7 @@ async function loadStudentProfile() {
     if (row) {
       const nama = iNama >= 0 ? row[iNama] : '';
       const kelas = iKelas >= 0 ? row[iKelas] : '';
+      STUDENT_KELAS = kelas;
       nameEl.textContent = nama || 'Siswa';
       classEl.textContent = (kelas ? `Kelas ${kelas}` : '') + ' \u00b7 Siswa';
       avatarEl.textContent = initials(nama);
@@ -452,6 +453,8 @@ async function loadStudentProfile() {
 }
 
 // Status hafalan — diisi dari sheet Hadist (tahun ajaran terpilih) saat halaman dibuka
+let STUDENT_KELAS = '';
+let nilaiMap = {};   // nilai hafalan per hadist (dari Nilai TP Hadist)
 let statusMap = {};
 let catatanMap = {};
 let tanggalMap = {};
@@ -495,6 +498,69 @@ async function gantiTahunAjaranHadistTampilan(tahunBaru) {
   await loadStatusFromSheet();
 }
 
+
+// ═══════════════════════════════════════════════════════════════
+//  SINKRON DENGAN HALAMAN GURU
+//  Di halaman guru (input-hadist), nilai & status tiap hadist dihitung
+//  LANGSUNG dari Nilai TP Hadist terhadap KKM; sheet status baru ikut
+//  berubah kalau guru menekan "Simpan Perubahan". Supaya halaman siswa
+//  tidak tertinggal, nilai TP dibaca langsung di sini juga:
+//    nilai ≥ KKM → Hafal · nilai < KKM → Perlu Mengulang · kosong → Belum.
+//  Bila belum ada nilai TP untuk sebuah hadist, dipakai catatan status
+//  yang tersimpan di sheet (mis. hafalan semester lalu).
+// ═══════════════════════════════════════════════════════════════
+async function fetchSheetMentah(namaSheet, ssId) {
+  const url = `https://docs.google.com/spreadsheets/d/${ssId}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(namaSheet)}&headers=0&t=${Date.now()}`;
+  const res = await fetch(url);
+  const txt = await res.text();
+  const a = txt.indexOf('{'), b = txt.lastIndexOf('}');
+  if (a < 0) throw new Error('respons tidak valid');
+  const obj = JSON.parse(txt.slice(a, b + 1));
+  if (obj.status === 'error' || !obj.table) throw new Error('sheet tidak ditemukan');
+  return (obj.table.rows || []).map(r => (r.c || []).map(c => (c ? String(c.v ?? '').trim() : '')));
+}
+const FALLBACK_KKM_HADIST = 80; // sama dengan halaman guru bila KKM tidak terbaca
+async function muatKKMHadist(kelas) {
+  const grade = parseInt((String(kelas).match(/\d+/) || [0])[0], 10);
+  if (!grade) return FALLBACK_KKM_HADIST;
+  try {
+    const rows = await fetchSheetMentah('KKM', SS_ID);
+    for (const r of rows) {
+      const nama = String(r[2] || '').toUpperCase();
+      if (nama && (nama.indexOf('HADIST') >= 0 || nama.indexOf('HADITS') >= 0)) {
+        const v = parseFloat(String(r[2 + grade]).replace(',', '.'));
+        if (!isNaN(v)) return v;
+      }
+    }
+  } catch (e) { console.warn('KKM Hadist tidak terbaca:', e.message); }
+  return FALLBACK_KKM_HADIST;
+}
+async function gabungNilaiTP(nis, tahunAjaran) {
+  nilaiMap = {};
+  const perHadist = {}; // no → { ke, nilai }
+  for (const smt of ['GANJIL', 'GENAP']) {             // GENAP menimpa GANJIL bila ada keduanya
+    let rows;
+    try { rows = await fetchSheetMentah(`TP ${smt} TAHUN AJARAN ${tahunAjaran}`, SS_ID_HADIST); }
+    catch (e) { continue; }
+    rows.slice(2).forEach(r => {
+      if (norm(r[1]) !== norm(nis)) return;
+      const m = String(r[4] || '').match(/hadi[ts]*\s*ke\s*[-–—]?\s*(\d+)/i);
+      const nilai = parseFloat(String(r[5]).replace(',', '.'));
+      if (!m || isNaN(nilai)) return;
+      const no = Number(m[1]), ke = (smt === 'GENAP' ? 1000 : 0) + (parseInt(r[3], 10) || 0);
+      if (!perHadist[no] || ke >= perHadist[no].ke) perHadist[no] = { ke, nilai };
+    });
+  }
+  const nos = Object.keys(perHadist);
+  if (!nos.length) return;
+  const kkm = await muatKKMHadist(STUDENT_KELAS);
+  nos.forEach(no => {
+    const nilai = perHadist[no].nilai;
+    nilaiMap[no] = nilai;
+    statusMap[no] = nilai >= kkm ? 'sudah' : 'mengulang';
+  });
+}
+
 async function loadStatusFromSheet() {
   const nis = getNIS();
   if (!nis) {
@@ -533,12 +599,14 @@ async function loadStatusFromSheet() {
       tanggalMap[no] = iTanggal >= 0 ? r[iTanggal] : '';
     });
 
+    await gabungNilaiTP(nis, tahunAjaranDipilih);
     updateSummary();
     renderGrid();
   } catch (err) {
     console.error(`Gagal memuat status hafalan dari sheet "${namaSheet}":`, err);
     // Sheet tahun ajaran ini belum pernah dipakai guru — tampilkan kosong (default Belum), bukan error keras.
     statusMap = {}; catatanMap = {}; tanggalMap = {};
+    try { await gabungNilaiTP(nis, tahunAjaranDipilih); } catch (e2) { console.warn(e2.message); }
     updateSummary();
     renderGrid();
   }
@@ -629,7 +697,9 @@ function openModal(no) {
   }
 
   const tanggal = tanggalMap[no];
-  document.getElementById('m-tanggal').textContent = tanggal ? ('Terakhir diperbarui: ' + tanggal) : '';
+  const nilaiH = nilaiMap[no];
+  document.getElementById('m-tanggal').textContent =
+    (nilaiH !== undefined ? ('Nilai: ' + String(nilaiH).replace('.', ',') + (tanggal ? ' · ' : '')) : '') + (tanggal ? ('Terakhir diperbarui: ' + tanggal) : '');
 
   document.getElementById('modal-overlay').classList.add('open');
 }
