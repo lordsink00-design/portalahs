@@ -1165,23 +1165,24 @@ function renderSemua() {
     : 'Tampilan Akhir Semester: Sumatif LM, TP, MID, dan UAS (nilai sama dengan rapor).';
 
   // Peringkat — URUTAN TUNGGAL TANPA SERI (lihat susunPeringkat)
-  const kelasSaya = (PETA_KELAS_SISWA[String(gNIS).trim()] || gKelasSekarang || '').trim();
+  const kelasSaya = String(gKelas || '').trim();     // kelas pada tahun ajaran yang ditampilkan
   const daftar = gDataRows.map(r => {
     const nisR = String(r[0] || '').trim();
     const kelasR = kelasPadaTahunAjaran(PETA_KELAS_SISWA[nisR] || '', gTahunAjaranAktif, gTahunAjaran);
     const hs = hitungSemua(r, nisR, gJenis, kelasR);
     const ikut = hs.filter(h => masukRapor(h.key, kelasR) && h.nilai > 0);
     const asli = {}; ikut.forEach(h => { asli[h.key] = h.na1; });
-    return { nis: nisR, nama: String(r[1] || '').trim(), kelas: (PETA_KELAS_SISWA[nisR] || '').trim(),
+    return { nis: nisR, nama: String(r[1] || '').trim(), kelas: String(kelasR || '').trim(), tingkat: tingkatDari(kelasR),
              rataAsli: ikut.length ? ikut.reduce((a, h) => a + h.na1, 0) / ikut.length : 0, asli };
   }).filter(x => x.rataAsli > 0);
   const pr = susunPeringkat(daftar, String(gNIS).trim(), kelasSaya);
   const rankEl = document.getElementById('raport-rank');
   if (rankEl && pr.umum > 0) {
-    rankEl.innerHTML = `🏆 Peringkat #${pr.umum} dari ${pr.totalUmum} siswa`
-      + (pr.kelas > 0 ? `<div style="margin-top:4px">🎓 Peringkat #${pr.kelas} dari ${pr.totalKelas} siswa di Kelas ${esc(kelasSaya)}</div>` : '')
+    const tk = tingkatDari(kelasSaya);
+    rankEl.innerHTML = `🏆 Peringkat Umum Kelas ${tk || ''} (Putra &amp; Putri): #${pr.umum} dari ${pr.totalUmum} siswa`
+      + (pr.kelas > 0 ? `<div style="margin-top:4px">🎓 Peringkat Kelas ${esc(kelasSaya)}: #${pr.kelas} dari ${pr.totalKelas} siswa</div>` : '')
       + `<div style="margin-top:6px;font-size:11px;font-weight:500;color:#555;line-height:1.5">`
-      + `<b>Peringkat umum</b>: urutan di antara seluruh siswa yang nilainya sudah tersedia. `
+      + `<b>Peringkat umum</b>: urutan di antara seluruh siswa satu tingkat (kelas ${tk || ''} putra dan putri). `
       + `<b>Peringkat kelas</b>: urutan di antara siswa sekelas.</div>`;
   } else if (rankEl) rankEl.innerHTML = '';
 }
@@ -1312,8 +1313,13 @@ function bandingSiswa(a, b) {
   return String(a.nis).localeCompare(String(b.nis), 'id', { numeric: true });
 }
 function susunPeringkat(daftar, nisSaya, kelasSaya) {
-  const hasil = { umum: 0, totalUmum: daftar.length, kelas: 0, totalKelas: 0, rataMurni: 0 };
-  const urut = daftar.slice().sort(bandingSiswa);
+  const hasil = { umum: 0, totalUmum: 0, kelas: 0, totalKelas: 0, rataMurni: 0 };
+  // Peringkat umum = satu JENJANG (tingkat kelas yang sama, putra + putri digabung),
+  // karena tingkat kesulitan antar kelas berbeda. Peringkat kelas = siswa sekelas.
+  const tingkatSaya = tingkatDari(kelasSaya);
+  const sejenjang = tingkatSaya ? daftar.filter(x => x.tingkat === tingkatSaya) : daftar;
+  const urut = sejenjang.slice().sort(bandingSiswa);
+  hasil.totalUmum = urut.length;
   const i = urut.findIndex(x => x.nis === nisSaya);
   if (i < 0) return hasil;
   hasil.umum = i + 1;
