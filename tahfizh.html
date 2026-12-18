@@ -560,6 +560,27 @@
     </div>
   </div>
 
+  <!-- ═══ PROGRAM TAHSIN (kelas 1-2 setelah lulus Fathurrahman, sebelum Setoran) ═══ -->
+  <div id="tahsin-section" style="display:none">
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header"><div class="card-title">Progres Tahsin Juz 30</div></div>
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:10px">
+        <div id="ths-percent" style="font-size:28px;font-weight:800;color:#1a4f8a">0%</div>
+        <div id="ths-desc" style="font-size:13px;color:#666"></div>
+      </div>
+      <div class="progress-bar-bg"><div class="progress-bar-fill" id="ths-fill" style="width:0%;background:linear-gradient(90deg,#1a4f8a,#2b6cb0)"></div></div>
+      <div style="font-size:11px;color:#999;margin-top:8px">Nilai Tahsin = rata-rata Kelancaran, Tajwid, dan Makhrojul Huruf. Setelah seluruh surah Juz 30 lulus, ananda lanjut ke tahap Setoran.</div>
+    </div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="card-header"><div class="card-title">Status per Surah (Juz 30)</div></div>
+      <div id="ths-surah"></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><div class="card-title">Riwayat Tahsin</div></div>
+      <div id="ths-history-list"></div>
+    </div>
+  </div>
+
   <!-- ═══ PROGRAM TAHFIZH / TASMI' (kelas 3-6, atau kelas 1-2 yang sudah lulus Fathurrahman) ═══ -->
   <div id="tasmi-program-section">
 
@@ -1279,7 +1300,7 @@ async function loadStudentProfile(nis) {
       nameEl.textContent = nama || 'Siswa';
       classEl.textContent = (kelas ? `Kelas ${kelas}` : '') + ' \u00b7 Siswa';
       avatarEl.textContent = initials(nama);
-      topbarEl.textContent = `${nama || 'Siswa'} — ${kelas ? 'Kelas ' + kelas : ''} — Tahun Ajaran 2025/2026`;
+      topbarEl.textContent = `${nama || 'Siswa'} — ${kelas ? 'Kelas ' + kelas : ''} — Tahun Ajaran ${tahunAjaranSaatIni()}`;
     } else {
       nameEl.textContent = 'Siswa';
       classEl.textContent = 'Data tidak ditemukan';
@@ -1360,6 +1381,74 @@ function showNotLoggedIn() {
   document.getElementById('today-banner-desc').textContent = 'Silakan login terlebih dahulu.';
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  SUMBER DATA = API Code-Tahfizh (SAMA dengan halaman input guru).
+//  Dulu halaman ini membaca sheet langsung dengan rumus sendiri sehingga
+//  angka bisa berbeda dari yang dilihat guru. Sekarang semua status,
+//  nilai per surah (rata-rata nilai terakhir tiap blok), halaman aktif,
+//  dan tahap (Fathurrahman → Tahsin → Setoran/Tasmi') dihitung oleh
+//  backend yang sama dengan halaman guru.
+// ═══════════════════════════════════════════════════════════════
+const TAHFIZH_API_URL = 'https://script.google.com/macros/s/AKfycbzFdguUgU4IlkXGpZ303GG2e1okfZ0zxjF2DC2Z3V4rNeaUS3xn_WYPo7DFqG1bToUL/exec';
+
+const angkaOrNull = v => { if (v === '' || v === null || v === undefined) return null; const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? null : n; };
+// "2026-12-18" (dari API) → Date lokal; teks Indonesia ("25 Juli 2026") tetap dikenali.
+function parseTgl(str) {
+  const s = String(str || '').trim();
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  return parseTanggalID(s);
+}
+function tglTampil(str) { const d = parseTgl(str); return d ? formatTanggalID(d) : String(str || ''); }
+
+async function ambilDataTahfizh(nis) {
+  const res = await fetch(`${TAHFIZH_API_URL}?nis=${encodeURIComponent(nis)}&t=${Date.now()}`);
+  const json = await res.json();
+  if (!json.ok) throw new Error(json.error || 'API tidak mengembalikan data');
+  return json;
+}
+
+function renderTahsin(data) {
+  const meta30 = SURAH_META.filter(m => m[4] === 30);
+  const det = data.tahsin_detail || {};
+  const lulus = meta30.filter(m => det[m[0]] && det[m[0]].status === 'lulus').length;
+  const pct = meta30.length ? Math.round(lulus / meta30.length * 100) : 0;
+  document.getElementById('ths-percent').textContent = pct + '%';
+  document.getElementById('ths-desc').textContent = `${lulus} dari ${meta30.length} surah Juz 30 sudah lulus Tahsin (nilai ≥ ${KKM_TASMI}).`;
+  document.getElementById('ths-fill').style.width = pct + '%';
+
+  document.getElementById('ths-surah').innerHTML = meta30.map(m => {
+    const d = det[m[0]];
+    const ket = !d ? '<span style="color:#bbb">belum</span>'
+      : `<b style="color:${d.status === 'lulus' ? '#2d8653' : '#b45309'}">${d.nilai}</b> ${d.status === 'lulus' ? '✓' : '⚠ ulang'}`;
+    return `<div style="display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f3f3f3;font-size:13px"><span>${m[0]}. ${m[2]}</span><span>${ket}</span></div>`;
+  }).join('');
+
+  const hist = (data.tahsin_history || []).slice(0, 10);
+  const el = document.getElementById('ths-history-list');
+  if (!hist.length) { el.innerHTML = '<div style="font-size:13px;color:#aaa;padding:12px 0">Belum ada riwayat Tahsin.</div>'; return; }
+  el.innerHTML = hist.map(h => {
+    const ok = h.status_tahsin === 'lulus';
+    const meta = SURAH_META.find(m => m[0] === Number(h.no_surah));
+    return `
+    <div class="fr-hist-item">
+      <div class="fr-hist-icon ${ok ? 'ok' : 'no'}">${ok ? '✅' : '🔁'}</div>
+      <div style="flex:1">
+        <div class="fr-hist-top">
+          <span class="fr-hist-halaman">${meta ? meta[2] : (h.nama_surah || 'Surah ' + h.no_surah)}${h.sesi ? ' · ' + h.sesi : ''}</span>
+          <span class="fr-chip nilai">${h.nilai !== '' && h.nilai != null ? h.nilai : '—'}/100</span>
+          ${h.predikat ? `<span class="fr-chip">${h.predikat}</span>` : ''}
+          <span class="fr-chip ${ok ? 'lulus' : 'belum'}">${ok ? '✓ Lulus' : '⚠ Ulang'}</span>
+        </div>
+        <div style="font-size:11.5px;color:#999">Kelancaran ${h.kelancaran ?? '—'} · Tajwid ${h.tajwid ?? '—'} · Makhrojul huruf ${h.makhrojul_huruf ?? '—'}</div>
+        ${h.catatan ? `<div class="fr-hist-catatan">"${esc2(h.catatan)}"</div>` : ''}
+        <div class="fr-hist-date">${tglTampil(h.tanggal)}</div>
+      </div>
+    </div>`;
+  }).join('');
+}
+const esc2 = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
 async function loadTahfizhData() {
   const nis = getNIS();
   if (!nis) { showNotLoggedIn(); buildJuzBtns([]); renderTable(); return; }
@@ -1367,224 +1456,83 @@ async function loadTahfizhData() {
   await loadStudentProfile(nis);
   muatCatatanSetoran(nis); // dimuat paralel, tidak menahan tampilan utama
 
-  const tahunAjaran = tahunAjaranSaatIni();
-  const kelasMode = detectMode(STUDENT_KELAS);
-  let fathurrahmanSelesai = false;
-  let halamanAktif = FR_HAL_MIN;
-  let frHistoryRows = [];
-
-  // Kalau kelas 1-2, cek dulu FATHURRAHMAN untuk menentukan apakah santri
-  // masih di program Fathurrahman atau sudah lulus (lulus di halaman 84 =
-  // terakhir) dan boleh lanjut ke tampilan Tasmi'. Halaman aktif SEKARANG
-  // dihitung langsung dari riwayat (bukan dibaca dari kolom terpisah lagi —
-  // sheet TAHFIZH SUMMARY tidak punya kolom HALAMAN_FATHURRAHMAN lagi).
-  if (kelasMode === 'fathurrahman') {
-    try {
-      const { cols, rows } = await fetchGVizBySheetName(namaSheetFathurrahman(tahunAjaran), 'FATHURRAHMAN', SS_ID_TAHFIZH);
-      const iNis = colIdx(cols, 'NIS');
-      const iHalaman = colIdx(cols, 'HALAMAN');
-      const iTanggal = colIdx(cols, 'TANGGAL');
-      const iNilai = colIdx(cols, 'NILAI');
-      const iPredikat = colIdx(cols, 'PREDIKAT');
-      const iCatatan = colIdx(cols, 'CATATAN');
-      frHistoryRows = rows.filter(r => iNis >= 0 && norm(r[iNis]) === norm(nis)).map(r => {
-        const nilai = iNilai >= 0 && r[iNilai] !== '' ? parseFloat(r[iNilai]) : null;
-        return {
-          halaman: iHalaman >= 0 ? parseInt(r[iHalaman]) : null,
-          tanggal: iTanggal >= 0 ? r[iTanggal] : '',
-          nilai,
-          predikat: iPredikat >= 0 && r[iPredikat] ? r[iPredikat] : hitungPredikat(nilai),
-          status: deriveTasmiStatus(nilai),
-          catatan: iCatatan >= 0 ? r[iCatatan] : '',
-        };
-      }).reverse(); // terbaru duluan
-
-      fathurrahmanSelesai = frHistoryRows.some(h => h.halaman >= FR_HAL_MAX && h.status === 'lulus');
-
-      // Halaman aktif = (halaman LULUS tertinggi) + 1, clamp ke FR_HAL_MAX,
-      // default FR_HAL_MIN kalau belum pernah lulus — persis rumus backend.
-      const halamanLulusTertinggi = frHistoryRows.reduce((max, h) => (h.status === 'lulus' && h.halaman > max ? h.halaman : max), 0);
-      halamanAktif = halamanLulusTertinggi > 0 ? Math.min(halamanLulusTertinggi + 1, FR_HAL_MAX) : FR_HAL_MIN;
-    } catch (err) { console.error('Gagal memuat FATHURRAHMAN:', err); }
+  let data;
+  try { data = await ambilDataTahfizh(nis); }
+  catch (err) {
+    console.error('Gagal memuat data tahfizh:', err);
+    document.getElementById('today-banner').className = 'today-banner tb-ulang';
+    document.getElementById('today-banner-icon').textContent = '⚠️';
+    document.getElementById('today-banner-title').textContent = 'Data tahfizh belum bisa dimuat';
+    document.getElementById('today-banner-desc').textContent = 'Muat ulang halaman. Jika tetap gagal, hubungi ustadz/ustadzah.';
+    return;
   }
 
-  const showFr = kelasMode === 'fathurrahman' && !fathurrahmanSelesai;
-  document.getElementById('fathurrahman-section').style.display = showFr ? 'block' : 'none';
-  document.getElementById('tasmi-program-section').style.display = showFr ? 'none' : 'block';
-  document.querySelector('.page-title').textContent = showFr ? '📖 Program Fathurrahman' : '📖 Program Tahfizh Al-Qur\'an';
+  const summary = data.summary || {};
+  const frHistoryRows = (data.fathurrahman_history || []).map(h => {
+    const nilai = angkaOrNull(h.nilai);
+    return { halaman: parseInt(h.halaman), tanggal: tglTampil(h.tanggal), nilai,
+             predikat: h.predikat || hitungPredikat(nilai), status: h.status === 'lulus' ? 'lulus' : 'ulang', catatan: h.catatan || '' };
+  });
+  const setoranAda = (data.history || []).length > 0 || Object.keys(data.detail || {}).length > 0;
+  const tahsinAda = (data.tahsin_history || []).length > 0;
 
-  if (showFr) {
-    renderFrProgress(halamanAktif);
+  // ── TAHAP — sama dengan urutan di halaman guru ──
+  // kelas 3-6: langsung Setoran/Tasmi'. Kelas 1-2: Fathurrahman → Tahsin → Setoran/Tasmi'.
+  let tahap = 'tasmi';
+  if (detectMode(STUDENT_KELAS) === 'fathurrahman') {
+    if (!tahsinAda && setoranAda) tahap = 'tasmi';              // sudah langsung setoran
+    else if (!data.fathurrahman_selesai && !tahsinAda) tahap = 'fathurrahman';
+    else if (!data.tahsin_selesai) tahap = 'tahsin';
+    else tahap = 'tasmi';
+  }
+  document.getElementById('fathurrahman-section').style.display = tahap === 'fathurrahman' ? 'block' : 'none';
+  document.getElementById('tahsin-section').style.display = tahap === 'tahsin' ? 'block' : 'none';
+  document.getElementById('tasmi-program-section').style.display = tahap === 'tasmi' ? 'block' : 'none';
+  document.querySelector('.page-title').textContent =
+    tahap === 'fathurrahman' ? '📖 Program Fathurrahman' : tahap === 'tahsin' ? '📖 Program Tahsin Al-Qur\'an' : '📖 Program Tahfizh Al-Qur\'an';
+
+  if (tahap === 'fathurrahman') {
+    renderFrProgress(summary.halaman_fathurrahman || FR_HAL_MIN);
     renderFrHistory(frHistoryRows);
-    return; // tidak perlu memuat data tasmi'/tahfizh — belum relevan buat santri ini
+    return;
   }
+  if (tahap === 'tahsin') { renderTahsin(data); return; }
 
-  let detailRows = [], tasmiRows = [], summaryRow = null;
-
-  // ── Sheet TAHFIZH (gabungan detail-per-surah + log tasmi') ──
-  // Dibaca SEKALI, dipakai untuk DUA hal: (1) status TERKINI per surah
-  // (ambil field terakhir yang terisi per NIS+NO_SURAH, urut baris =
-  // kronologis), dan (2) daftar riwayat tasmi' (baris yang punya NILAI).
-  try {
-    const { cols, rows } = await fetchGVizBySheetName(namaSheetTahfizh(tahunAjaran), 'TAHFIZH', SS_ID_TAHFIZH);
-    const iNis = colIdx(cols, 'NIS');
-    const iJuz = colIdx(cols, 'JUZ');
-    const iNoSurah = colIdx(cols, 'NO_SURAH', 'NOSURAH');
-    const iTanggal = colIdx(cols, 'TANGGAL');
-    const iSesi = colIdx(cols, 'BLOCK WARNA', 'BLOCKWARNAAYAT', 'SESI');
-    const iStatusHafalan = colIdx(cols, 'STATUS_HAFALAN');
-    const iNilai = colIdx(cols, 'NILAI');
-    const iPredikat = colIdx(cols, 'PREDIKAT');
-    const iStatusTasmi = colIdx(cols, 'STATUS_SETORAN', 'STATUS_TASMI');
-    const iCatatan = colIdx(cols, 'CATATAN');
-
-    const milikSaya = rows.filter(r => iNis >= 0 && norm(r[iNis]) === norm(nis)).map(r => ({
-      noSurah: parseInt(r[iNoSurah]),
-      juz: iJuz >= 0 && r[iJuz] !== '' ? parseInt(r[iJuz]) : null,
-      tanggal: iTanggal >= 0 ? r[iTanggal] : '',
-      sesi: iSesi >= 0 ? r[iSesi] : '',
-      statusHafalan: iStatusHafalan >= 0 ? r[iStatusHafalan] : '',
-      nilai: iNilai >= 0 && r[iNilai] !== '' && !isNaN(parseFloat(r[iNilai])) ? parseFloat(r[iNilai]) : null,
-      predikat: iPredikat >= 0 ? r[iPredikat] : '',
-      statusTasmi: iStatusTasmi >= 0 ? r[iStatusTasmi] : '',
-      catatan: iCatatan >= 0 ? r[iCatatan] : '',
-    }));
-
-    // Status TERKINI per surah — gabungkan semua baris NIS+NO_SURAH sama,
-    // ambil field TERAKHIR yang terisi (persis logika backend Code-Tahfizh.gs).
-    const perSurah = {};
-    milikSaya.forEach(r => { (perSurah[r.noSurah] = perSurah[r.noSurah] || []).push(r); });
-    detailRows = Object.keys(perSurah).map(noSurahKey => {
-      const list = perSurah[noSurahKey];
-      let juz = null, statusHafalan = '', statusTasmi = '', nilai = null;
-      list.forEach(r => {
-        if (r.juz !== null) juz = r.juz;
-        if (r.statusHafalan) statusHafalan = r.statusHafalan;
-        if (r.statusTasmi) statusTasmi = r.statusTasmi;
-        if (r.nilai !== null) nilai = r.nilai;
-      });
-      return { noSurah: parseInt(noSurahKey), juz, statusHafalan, statusTasmi, nilai };
-    });
-
-    // Riwayat Setoran = baris yang memang ada NILAI-nya saja (baris "update
-    // status saja" tanpa nilai tidak dianggap sesi setoran).
-    tasmiRows = milikSaya.filter(r => r.nilai !== null).map(r => {
-      const tglObj = parseTanggalID(r.tanggal);
-      return {
-        noSurah: r.noSurah, tgl: r.tanggal, tglObj,
-        sesi: r.sesi || 'Setoran',
-        nilai: r.nilai,
-        status: deriveTasmiStatus(r.nilai),
-        catatan: r.catatan,
-      };
-    }).sort((a, b) => (a.tglObj && b.tglObj) ? a.tglObj - b.tglObj : 0);
-  } catch (err) {
-    console.error('Gagal memuat TAHFIZH:', err);
-  }
-
-  // ── TAHFIZH SUMMARY ──
-  try {
-    const { cols, rows } = await fetchGVizBySheetName(namaSheetSummary(tahunAjaran), 'TAHFIZH SUMMARY', SS_ID_TAHFIZH);
-    const iNis = colIdx(cols, 'NIS');
-    const iTarget = colIdx(cols, 'TARGET_JUZ');
-    const iCatatan = colIdx(cols, 'CATATAN_USTADZ');
-    const row = rows.find(r => iNis >= 0 && norm(r[iNis]) === norm(nis));
-    if (row) {
-      summaryRow = {
-        targetJuz: iTarget >= 0 && row[iTarget] ? parseInt(row[iTarget]) : null,
-        catatan: iCatatan >= 0 ? row[iCatatan] : '',
-      };
-    }
-  } catch (err) {
-    console.error('Gagal memuat TAHFIZH_SUMMARY:', err);
-  }
-
-  // ── TASMI SUMMARY (Tasmi' ½/1/2/3 Juz sekali duduk — berbasis Lahn,
-  //     BEDA dari Setoran per-surah di atas) ──
-  let tasmiSummaryRows = [];
-  try {
-    const { cols, rows } = await fetchGVizBySheetName(namaSheetTasmiSummary(tahunAjaran), 'TASMI SUMMARY', SS_ID_TAHFIZH);
-    const iNis = colIdx(cols, 'NIS');
-    const iJuz = colIdx(cols, 'JUZ');
-    const iTanggal = colIdx(cols, 'TANGGAL');
-    const iStatusHafalan = colIdx(cols, 'STATUS_HAFALAN');
-    const iLahn = colIdx(cols, 'LAHN');
-    const iNilai = colIdx(cols, 'NILAI');
-    const iPredikat = colIdx(cols, 'PREDIKAT');
-    const iStatusTasmi = colIdx(cols, 'STATUS_TASMI');
-    const iCatatan = colIdx(cols, 'CATATAN');
-    tasmiSummaryRows = rows.filter(r => iNis >= 0 && norm(r[iNis]) === norm(nis)).map(r => {
-      const tglObj = parseTanggalID(iTanggal >= 0 ? r[iTanggal] : '');
-      return {
-        juz: iJuz >= 0 ? r[iJuz] : '',
-        tanggal: iTanggal >= 0 ? r[iTanggal] : '',
-        tglObj,
-        statusHafalan: iStatusHafalan >= 0 ? r[iStatusHafalan] : '',
-        lahn: iLahn >= 0 && r[iLahn] !== '' ? parseFloat(r[iLahn]) : null,
-        nilai: iNilai >= 0 && r[iNilai] !== '' ? parseFloat(r[iNilai]) : null,
-        predikat: iPredikat >= 0 ? r[iPredikat] : '',
-        status: iStatusTasmi >= 0 ? norm(r[iStatusTasmi]) === 'lulus' ? 'lulus' : 'ulang' : 'ulang',
-        catatan: iCatatan >= 0 ? r[iCatatan] : '',
-      };
-    }).sort((a, b) => (a.tglObj && b.tglObj) ? b.tglObj - a.tglObj : 0); // terbaru duluan
-  } catch (err) {
-    console.error('Gagal memuat TASMI SUMMARY:', err);
-  }
-
-  // ── Cari entri tasmi TERBARU per surah (dari TASMI_HISTORY, sudah
-  //     terurut naik berdasarkan tanggal) — ini sumber utama status
-  //     lulus/ulang + nilai tasmi terakhir yang ditampilkan di tabel. ──
-  const latestTasmiByNo = {};
-  tasmiRows.forEach(t => { latestTasmiByNo[t.noSurah] = t; }); // entri terakhir menimpa yang lama karena sudah urut tanggal naik
-
-  // ── Gabungkan SURAH_META (statis) + detailRows (progres hafalan)
-  //     + latestTasmiByNo (status & nilai tasmi) ──
-  const detailByNo = {};
-  detailRows.forEach(d => { detailByNo[d.noSurah] = d; });
-
+  // ── Setoran per surah ──
+  const detail = data.detail || {};
   SURAH = SURAH_META.map(m => {
     const [no, ar, id, arti, juzMeta, ayat] = m;
-    const d = detailByNo[no];
-    const t = latestTasmiByNo[no];
-
-    let tasmiStatus = 'belum', nilaiTasmi = null;
-    if (t && t.nilai !== null) {
-      nilaiTasmi = t.nilai;
-      tasmiStatus = t.status;
-    } else if (d && d.nilai !== null) {
-      // fallback: pakai NILAI_TASMI_TERAKHIR di TAHFIZH_DETAIL jika
-      // belum ada baris riwayat di TASMI_HISTORY untuk surah ini
-      nilaiTasmi = d.nilai;
-      tasmiStatus = deriveTasmiStatus(d.nilai);
-    }
-
-    if (!d) return [no, ar, id, arti, juzMeta, ayat, 0, 'belum', tasmiStatus, nilaiTasmi, hitungPredikat(nilaiTasmi)];
-    const h = normStatusHafalan(d.statusHafalan);
-    const juz = d.juz || juzMeta;
-    return [no, ar, id, arti, juz, ayat, h.pct, h.key, tasmiStatus, nilaiTasmi, hitungPredikat(nilaiTasmi)];
+    const d = detail[no];
+    if (!d) return [no, ar, id, arti, juzMeta, ayat, 0, 'belum', 'belum', null, null];
+    const h = normStatusHafalan(d.status_hafalan);
+    const nilai = angkaOrNull(d.nilai_tasmi_terakhir);
+    const st = nilai === null ? 'belum' : (d.status_tasmi === 'lulus' ? 'lulus' : 'ulang');
+    return [no, ar, id, arti, parseInt(d.juz) || juzMeta, ayat, h.pct, h.key, st, nilai, d.predikat || hitungPredikat(nilai)];
   });
-
-  // Juz 30/29/28 selalu ada; Juz lain baru dimunculkan sebagai tombol filter
-  // kalau siswa memang sudah ada progres di situ (status bukan 'belum', atau
-  // sudah pernah dinilai) — sesuai input guru, bukan diasumsikan sekaligus.
   const extraJuz = [...new Set(
-    SURAH.filter(s => s[7] !== 'belum' || s[9] !== null).map(s => s[4])
-      .filter(j => ![28, 29, 30].includes(j))
+    SURAH.filter(s => s[7] !== 'belum' || s[9] !== null).map(s => s[4]).filter(j => ![28, 29, 30].includes(j))
   )].sort((a, b) => b - a);
   buildJuzBtns(extraJuz);
 
-  // ── Riwayat tasmi per surah, untuk modal detail ──
+  // Riwayat setoran (API: terbaru duluan → dibalik jadi kronologis)
+  const tasmiRows = (data.history || []).slice().reverse().map(r => {
+    const nilai = angkaOrNull(r.nilai);
+    return { noSurah: parseInt(r.no_surah), tgl: tglTampil(r.tanggal), tglObj: parseTgl(r.tanggal),
+             sesi: r.sesi || 'Setoran', nilai, status: r.status === 'lulus' ? 'lulus' : 'ulang', catatan: r.catatan || '' };
+  });
   TASMI_HISTORY = {};
   tasmiRows.forEach(t => {
-    if (!TASMI_HISTORY[t.noSurah]) TASMI_HISTORY[t.noSurah] = [];
-    TASMI_HISTORY[t.noSurah].push({
-      tgl: t.tgl,
-      sesi: t.sesi,
-      nilai: t.nilai,
-      status: t.status,
-      catatan: t.catatan,
-    });
+    (TASMI_HISTORY[t.noSurah] = TASMI_HISTORY[t.noSurah] || []).push({ tgl: t.tgl, sesi: t.sesi, nilai: t.nilai, status: t.status, catatan: t.catatan });
   });
+
+  // Tasmi' ½–3 Juz (terbaru duluan, sama dengan API)
+  const tasmiSummaryRows = (data.tasmi_summary_history || []).map(r => ({
+    juz: r.juz, tanggal: tglTampil(r.tanggal), tglObj: parseTgl(r.tanggal), statusHafalan: r.status_hafalan,
+    lahn: angkaOrNull(r.lahn), nilai: angkaOrNull(r.nilai), predikat: r.predikat || '',
+    status: norm(r.status_tasmi) === 'lulus' ? 'lulus' : 'ulang', catatan: r.catatan || '',
+  }));
+
+  const summaryRow = { targetJuz: angkaOrNull(summary.target_juz) ? parseInt(summary.target_juz) : null, catatan: summary.catatan_ustadz || '' };
 
   renderTable();
   renderSummaryCards();
@@ -1592,8 +1540,7 @@ async function loadTahfizhData() {
   renderTasmiSummaryBox(tasmiRows);
   renderTasmiSummary2(tasmiSummaryRows);
   renderTodayBanner(tasmiRows, tasmiSummaryRows);
-  document.getElementById('catatan-ustadz-text').textContent =
-    (summaryRow && summaryRow.catatan) ? summaryRow.catatan : 'Belum ada catatan dari ustadz/ustadzah.';
+  document.getElementById('catatan-ustadz-text').textContent = summaryRow.catatan ? summaryRow.catatan : 'Belum ada catatan dari ustadz/ustadzah.';
 }
 
 function renderSummaryCards() {
