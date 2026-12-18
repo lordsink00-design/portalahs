@@ -1180,13 +1180,9 @@ function renderSemua() {
   if (rankEl && pr.umum > 0) {
     rankEl.innerHTML = `🏆 Peringkat #${pr.umum} dari ${pr.totalUmum} siswa`
       + (pr.kelas > 0 ? `<div style="margin-top:4px">🎓 Peringkat #${pr.kelas} dari ${pr.totalKelas} siswa di Kelas ${esc(kelasSaya)}</div>` : '')
-      + `<div style="margin-top:6px;font-size:11px;font-weight:500;color:#555">Rata-rata murni (sebelum pembulatan): <b>${pr.rataMurni.toFixed(2).replace('.', ',')}</b></div>`
-      + `<details style="margin-top:6px;font-size:11px;font-weight:500;color:#555"><summary style="cursor:pointer;font-weight:700;color:#1a4f8a">Cara penentuan peringkat</summary>`
-      + `<ol style="margin:6px 0 0 16px;padding:0;line-height:1.5">`
-      + `<li>Rata-rata <b>murni</b> semua mapel rapor (nilai asli sebelum dibulatkan, jadi dua siswa yang tertulis sama-sama ${rs.rata} di rapor tetap bisa berbeda).</li>`
-      + `<li>Jika masih sama: nilai asli mapel berurutan — ${URUTAN_BANDING.map(k => (semuaMapel().find(m => m.key === k) || {}).nama).join(' → ')}.</li>`
-      + `<li>Jika masih sama: urutan nama (A–Z), lalu NIS.</li></ol>`
-      + `<div style="margin-top:4px">Dengan aturan ini setiap siswa mendapat satu nomor peringkat yang berbeda.</div></details>`;
+      + `<div style="margin-top:6px;font-size:11px;font-weight:500;color:#555;line-height:1.5">`
+      + `<b>Peringkat umum</b>: urutan di antara seluruh siswa yang nilainya sudah tersedia. `
+      + `<b>Peringkat kelas</b>: urutan di antara siswa sekelas.</div>`;
   } else if (rankEl) rankEl.innerHTML = '';
 }
 
