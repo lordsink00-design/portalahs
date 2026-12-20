@@ -607,6 +607,23 @@ async function muatNilaiRekap(ta, semester) {
 
 let REMIDI_MODUL = {}; // "<nis>|hadist" / "<nis>|tahfizh"
 
+// ── NILAI TAHFIZH RAPOR (rumus baru) ──
+// Mid   : rata-rata 4 unsur  = Mid, Murojaah, Adab Setoran, Harian
+// Akhir : rata-rata 5 unsur  = Mid, UAS, Murojaah, Adab Setoran, Harian (rata-rata satu semester)
+// Remidi menggantikan nilai asli. Unsur yang belum terisi dilewati (tidak dihitung 0).
+// Rata-rata Murojaah/Adab/Harian dibaca dari kolom checkpoint UAS; bila belum
+// ada (UAS belum dinilai) dipakai kolom checkpoint Mid.
+function nilaiTahfizhSemester(d) {
+  const pilih = (a, b) => (b !== null && b !== undefined && b !== '') ? b : a;
+  const mid = angkaAman(pilih(d.nilaiMid, d.remidiMid)), uas = angkaAman(pilih(d.nilaiUas, d.remidiUas));
+  const ambil = (u, m) => { const x = angkaAman(u); return x > 0 ? x : angkaAman(m); };
+  const mur = uas > 0 ? ambil(d.murojaahUas, d.murojaahMid) : angkaAman(d.murojaahMid);
+  const adab = uas > 0 ? ambil(d.adabUas, d.adabMid) : angkaAman(d.adabMid);
+  const har = uas > 0 ? ambil(d.harianUas, d.harianMid) : angkaAman(d.harianMid);
+  const unsur = [mid, uas > 0 ? uas : 0, mur, adab, har].filter(v => v > 0);
+  return unsur.length ? Math.round(unsur.reduce((a, b) => a + b, 0) / unsur.length) : 0;
+}
+
 async function muatNilaiModul(daftarNis, kelas, semester) {
   REMIDI_MODUL = {}; DETAIL_MODUL = {}; KKM_HADIST = 0;
   const out = { hadist: {}, tahfizh: {} };
@@ -650,8 +667,8 @@ async function muatNilaiModul(daftarNis, kelas, semester) {
           const d = (data[nis] || {})[semester] || {};
           if (angkaAman(d.remidiMid) > 0 || angkaAman(d.remidiUas) > 0) REMIDI_MODUL[String(nis).trim() + '|tahfizh'] = true;
           DETAIL_MODUL[String(nis).trim() + '|tahfizh'] = { mid: angkaAman(d.nilaiMid), rm: angkaAman(d.remidiMid), uas: angkaAman(d.nilaiUas), ru: angkaAman(d.remidiUas) };
-          const ada = [angkaAman(pilih(d.nilaiMid, d.remidiMid)), angkaAman(pilih(d.nilaiUas, d.remidiUas))].filter(v => v > 0);
-          if (ada.length) out.tahfizh[String(nis).trim()] = Math.round(ada.reduce((a, b) => a + b, 0) / ada.length);
+          const nt = nilaiTahfizhSemester(d);
+          if (nt > 0) out.tahfizh[String(nis).trim()] = nt;
         });
       }
     }

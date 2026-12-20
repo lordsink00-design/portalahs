@@ -84,7 +84,7 @@
     .stat-lbl { font-size:11px; color:#888; margin-top:2px; }
 
     /* ── Tabel input sekelas (gaya sama dengan halaman Nilai Hadist) ── */
-    table.sumatif-tbl { border-collapse:collapse; width:100%; min-width:860px; font-size:13px; table-layout:fixed; }
+    table.sumatif-tbl { border-collapse:collapse; width:100%; min-width:1200px; font-size:13px; table-layout:fixed; }
 
     /* Override bug responsive.css: `table{display:block}` + `thead,tbody{display:table}`
        memecah header & body jadi konteks layout terpisah, bikin kolom tidak sejajar.
@@ -98,7 +98,7 @@
     table.sumatif-tbl th, table.sumatif-tbl td { border:1px solid #dfe3e8; padding:0; text-align:left; white-space:nowrap; }
     table.sumatif-tbl thead th { background:#f7f9fc; color:#5a6472; font-weight:700; font-size:10.5px; letter-spacing:.05em; text-transform:uppercase; position:sticky; top:0; z-index:1; padding:10px 12px; white-space:normal; }
     table.sumatif-tbl th:nth-child(1), table.sumatif-tbl td.no-cell { text-align:center; }
-    table.sumatif-tbl th:nth-child(3), table.sumatif-tbl th:nth-child(4), table.sumatif-tbl th:nth-child(5) { text-align:center; }
+    table.sumatif-tbl th:nth-child(n+3) { text-align:center; }
     table.sumatif-tbl tbody tr:hover td { background:#faf7ff; }
     table.sumatif-tbl td.nama-cell { font-weight:600; color:#1a1a2e; padding:10px 14px; white-space:normal; }
     table.sumatif-tbl td.no-cell { color:#7c3aed; font-weight:700; font-size:12px; background:#fbfaff; padding:10px 6px; }
@@ -108,6 +108,17 @@
     table.sumatif-tbl col.col-nilai { width:82px; }
     table.sumatif-tbl col.col-remidi { width:82px; }
     table.sumatif-tbl col.col-hasil { width:140px; }
+    table.sumatif-tbl col.col-komp { width:92px; }
+    table.sumatif-tbl col.col-total { width:96px; }
+    table.sumatif-tbl td.komp-cell, table.sumatif-tbl td.total-cell { text-align:center; padding:8px 4px; white-space:normal; }
+    .komp-val { font-weight:700; color:#1a1a2e; font-size:13px; }
+    .komp-n { font-size:10px; color:#999; display:block; }
+    .komp-kosong { color:#bbb; font-weight:600; }
+    .total-val { font-weight:800; font-size:14px; color:#7c3aed; }
+    .komp-bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; background:#faf7ff; border:1px solid #e9defc; border-radius:10px; padding:10px 14px; margin-bottom:12px; font-size:12.5px; color:#555; }
+    .komp-bar input[type=date] { padding:6px 8px; border:1px solid #d7c9f5; border-radius:8px; font-size:12.5px; }
+    .komp-bar button { background:#7c3aed; color:#fff; border:0; border-radius:8px; padding:7px 12px; font-size:12.5px; font-weight:700; cursor:pointer; }
+    .komp-info { width:100%; font-size:11.5px; color:#8a7aa8; line-height:1.5; }
     table.sumatif-tbl col.col-catatan { width:230px; }
 
     table.sumatif-tbl input {
@@ -308,12 +319,18 @@
         <svg viewBox="0 0 16 16" fill="none"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.4"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
         <input type="text" id="search-santri" placeholder="Cari nama santri…" oninput="renderTabelSumatif()">
       </div>
+      <div class="komp-bar" id="komp-bar">
+        <span>Rata-rata dihitung dari riwayat input Tahfizh sampai tanggal</span>
+        <input type="date" id="komp-sampai" onchange="muatRataSemester(true)">
+        <button type="button" id="btn-hitung-komp" onclick="hitungUlangKomponen()">🔄 Hitung ulang &amp; ganti</button>
+        <div class="komp-info" id="komp-info">Memuat rata-rata…</div>
+      </div>
       <div class="tabel-wrap">
         <table class="sumatif-tbl" id="sumatif-tbl">
           <colgroup>
-            <col class="col-no"><col class="col-nama"><col class="col-nilai"><col class="col-remidi"><col class="col-hasil"><col class="col-catatan">
+            <col class="col-no"><col class="col-nama"><col class="col-nilai"><col class="col-remidi"><col class="col-komp"><col class="col-komp"><col class="col-komp"><col class="col-total"><col class="col-hasil"><col class="col-catatan">
           </colgroup>
-          <thead><tr><th>#</th><th>Nama Santri</th><th>Nilai</th><th>Remidi</th><th>Hasil</th><th>Catatan Guru</th></tr></thead>
+          <thead><tr><th>#</th><th>Nama Santri</th><th id="th-nilai">Nilai</th><th>Remidi</th><th>Rata² Murojaah</th><th>Rata² Adab Setoran</th><th>Rata² Harian</th><th id="th-total">Nilai Rapor</th><th>Hasil</th><th>Catatan Guru</th></tr></thead>
           <tbody id="sumatif-tbody"></tbody>
         </table>
       </div>
@@ -331,6 +348,8 @@ const SS_ID = '1IBSU9uISBaLwEydw-uzviHFCgFwLeywy6EzKqz3GQto';
 const GID = { SISWA: '0', JADWAL: '1914920371' };
 // Ganti dengan URL deploy Code-Sumatif-Tahfizh.gs.
 const SUMATIF_TAHFIZH_API_URL = 'https://script.google.com/macros/s/AKfycbyAbNDEg3X_y1oy1eXVEJyFx38wDe9iIj1PwAZAYYMdc9IgM-NLyrGDW6nMWKPVxAAS/exec';
+// URL deploy Code-Tahfizh.gs (sumber rata-rata Murojaah / Adab Setoran / Harian).
+const TAHFIZH_API_URL = 'https://script.google.com/macros/s/AKfycbzrLohi6jfOYKN0JJa7Ustydx9VBcC-0_k6ifK1mG1A6DTdek8ppweeFZ5Ml8_ULGmK/exec';
 
 const HARI  = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
 const BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -531,6 +550,7 @@ async function muatNilaiSumatifKelas() {
   } finally { setLoading(false); }
   renderStatsSumatif();
   renderTabelSumatif();
+  await muatRataSemester();
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -556,6 +576,12 @@ function buildSumatifCheckpointFilter() {
     `<button class="juz-btn ${i === sumatifCheckpointIdx ? 'active' : ''}" onclick="pilihCheckpointSumatif(${i}, this)">${lbl}</button>`
   ).join('');
   document.getElementById('judul-checkpoint-aktif').textContent = labels[sumatifCheckpointIdx];
+  labelKolomCheckpoint();
+}
+function labelKolomCheckpoint() {
+  const cp = SUMATIF_CHECKPOINTS[sumatifCheckpointIdx];
+  document.getElementById('th-nilai').textContent = cp.jenis === 'mid' ? 'Nilai Mid' : 'Nilai UAS';
+  document.getElementById('th-total').textContent = cp.jenis === 'mid' ? 'Nilai Rapor Mid (4 unsur)' : 'Nilai Rapor Akhir (5 unsur)';
 }
 
 // Ganti checkpoint. Kalau masih ada perubahan yang belum disimpan, guru
@@ -570,8 +596,11 @@ function pilihCheckpointSumatif(idx, btn) {
   document.querySelectorAll('#sumatif-checkpoint-filter .juz-btn').forEach(b => b.classList.remove('active'));
   btn.classList.add('active');
   document.getElementById('judul-checkpoint-aktif').textContent = sumatifLabels()[idx];
+  labelKolomCheckpoint();
+  RATA_SEMESTER = {};
   renderStatsSumatif();
   renderTabelSumatif();
+  muatRataSemester();
 }
 
 // Nilai/remidi/catatan seorang santri untuk checkpoint yang sedang aktif —
@@ -586,6 +615,113 @@ function ambilField(nis, field) {
     : { nilai: 'nilaiUas', remidi: 'remidiUas', catatan: 'catatanUas' };
   const v = src[kunci[field]];
   return (v === null || v === undefined) ? '' : v;
+}
+
+// ═══ KOMPONEN TAMBAHAN: rata-rata Murojaah / Adab Setoran / Harian ═══
+// Diambil otomatis dari riwayat input Tahfizh (Fathurrahman, Tahsin, Setoran)
+// HANYA yang tanggalnya jatuh di semester checkpoint ini (Ganjil: Jul-Des,
+// Genap: Jan-Jun) — input semester lain tidak ikut. Nilai yang sudah pernah
+// disimpan tetap dipakai (tidak berubah sendiri) sampai guru klik "Hitung ulang".
+//   Mid   : rapor = rata-rata (Mid, Murojaah, Adab, Harian)
+//   Akhir : rapor = rata-rata (Mid, UAS, Murojaah, Adab, Harian)
+let RATA_SEMESTER = {};
+const KOMP = [
+  { k: 'murojaah', mid: 'murojaahMid', uas: 'murojaahUas' },
+  { k: 'adab',     mid: 'adabMid',     uas: 'adabUas' },
+  { k: 'harian',   mid: 'harianMid',   uas: 'harianUas' },
+];
+function kunciKomp(k) {
+  const cp = SUMATIF_CHECKPOINTS[sumatifCheckpointIdx];
+  return KOMP.find(x => x.k === k)[cp.jenis];
+}
+function adaAngka(v) { return v !== null && v !== undefined && v !== '' && !isNaN(Number(v)); }
+function ambilKomp(nis, k) {
+  const e = EDIT[nis] || {};
+  if (e[k] !== undefined) return e[k] === '' ? null : Number(e[k]);
+  const cp = SUMATIF_CHECKPOINTS[sumatifCheckpointIdx];
+  const tersimpan = ((SUMATIF_DATA[nis] || {})[cp.semester] || {})[kunciKomp(k)];
+  if (adaAngka(tersimpan)) return Number(tersimpan);
+  const h = (RATA_SEMESTER[nis] || {})[k];
+  return h && adaAngka(h.rata) ? Number(h.rata) : null;
+}
+function banyakKomp(nis, k) { const h = (RATA_SEMESTER[nis] || {})[k]; return h ? h.n : 0; }
+function komponenBelumTersimpan(nis) {
+  const cp = SUMATIF_CHECKPOINTS[sumatifCheckpointIdx];
+  const src = (SUMATIF_DATA[nis] || {})[cp.semester] || {};
+  return KOMP.some(x => !adaAngka(src[x[cp.jenis]]) && ambilKomp(nis, x.k) !== null);
+}
+function rataKomponenTotal(nis) {
+  const cp = SUMATIF_CHECKPOINTS[sumatifCheckpointIdx];
+  const efek = (nilai, remidi) => adaAngka(remidi) && Number(remidi) > 0 ? Number(remidi) : (adaAngka(nilai) ? Number(nilai) : null);
+  const src = (SUMATIF_DATA[nis] || {})[cp.semester] || {};
+  const unsur = [];
+  if (cp.jenis === 'mid') {
+    unsur.push(nilaiEfektif(nis));
+  } else {
+    unsur.push(efek(src.nilaiMid, src.remidiMid));
+    unsur.push(nilaiEfektif(nis));
+  }
+  KOMP.forEach(x => unsur.push(ambilKomp(nis, x.k)));
+  const ada = unsur.filter(v => v !== null && !isNaN(v) && v > 0);
+  if (!ada.length) return null;
+  return { nilai: Math.round(ada.reduce((a, b) => a + b, 0) / ada.length), jumlah: ada.length, dari: cp.jenis === 'mid' ? 4 : 5 };
+}
+function selTotalHtml(nis) {
+  const t = rataKomponenTotal(nis);
+  return t ? `<span class="total-val">${t.nilai}</span><span class="komp-n">${t.jumlah} dari ${t.dari} unsur</span>` : '<span class="komp-kosong">—</span>';
+}
+function selKompHtml(nis, k) {
+  const v = ambilKomp(nis, k), n = banyakKomp(nis, k);
+  if (v === null) return '<span class="komp-kosong">—</span>';
+  return `<span class="komp-val">${Math.round(v * 100) / 100}</span>${n ? `<span class="komp-n">${n} sesi</span>` : ''}`;
+}
+function hariIniISO() { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+
+let rataReq = 0;
+async function muatRataSemester() {
+  const cp = SUMATIF_CHECKPOINTS[sumatifCheckpointIdx];
+  const info = document.getElementById('komp-info');
+  const inp = document.getElementById('komp-sampai');
+  if (!inp.value) inp.value = hariIniISO();
+  if (!SANTRI_LIST.length) { RATA_SEMESTER = {}; info.textContent = ''; return; }
+  const my = ++rataReq;
+  info.textContent = 'Memuat rata-rata dari riwayat Tahfizh…';
+  try {
+    const url = `${TAHFIZH_API_URL}?action=rata_semester&nis_list=${encodeURIComponent(SANTRI_LIST.map(s => s.nis).join(','))}&semester=${cp.semester}&sampai=${encodeURIComponent(inp.value)}`;
+    const json = await (await fetch(url)).json();
+    if (my !== rataReq) return;
+    if (!json.ok) throw new Error(json.error || 'gagal');
+    RATA_SEMESTER = json.data.data || {};
+    const sem = cp.semester === 'ganjil' ? 'Ganjil (Juli–Desember)' : 'Genap (Januari–Juni)';
+    info.innerHTML = `Semester <b>${sem}</b> ${json.data.tahunAjaran}: hanya input tanggal <b>${json.data.dari}</b> s.d. <b>${json.data.sampai}</b> yang dihitung — input semester lain tidak ikut.` +
+      (json.data.tanpaTanggal ? ` <span style="color:#c05621">${json.data.tanpaTanggal} catatan tanpa tanggal dilewati.</span>` : '') +
+      ` Angka yang sudah tersimpan tidak berubah sampai Anda klik <b>Hitung ulang &amp; ganti</b>.`;
+  } catch (e) {
+    if (my !== rataReq) return;
+    RATA_SEMESTER = {};
+    info.innerHTML = `<span style="color:#c53030">Gagal memuat rata-rata dari riwayat Tahfizh (${e.message || 'periksa koneksi / deploy Code-Tahfizh.gs terbaru'}).</span>`;
+  }
+  renderStatsSumatif(); renderTabelSumatif(); perbaruiCatatanSimpan();
+}
+
+function hitungUlangKomponen() {
+  if (!Object.keys(RATA_SEMESTER).length) { alert('Rata-rata belum termuat. Coba lagi sebentar.'); return; }
+  if (!confirm('Ganti Rata² Murojaah, Adab Setoran, dan Harian semua santri dengan hasil hitung terbaru sampai tanggal yang dipilih? (Baru tersimpan setelah klik Simpan Perubahan.)')) return;
+  SANTRI_LIST.forEach(s => {
+    const h = RATA_SEMESTER[s.nis] || {};
+    if (!EDIT[s.nis]) EDIT[s.nis] = {};
+    KOMP.forEach(x => { EDIT[s.nis][x.k] = (h[x.k] && adaAngka(h[x.k].rata)) ? h[x.k].rata : ''; });
+  });
+  perbaruiCatatanSimpan(); renderStatsSumatif(); renderTabelSumatif();
+}
+function nisUntukSimpan() {
+  const set = new Set(Object.keys(EDIT));
+  SANTRI_LIST.forEach(s => { if (komponenBelumTersimpan(s.nis)) set.add(s.nis); });
+  return Array.from(set);
+}
+function perbaruiCatatanSimpan() {
+  const n = nisUntukSimpan().length;
+  document.getElementById('save-note').textContent = n ? `${n} santri belum disimpan.` : 'Belum ada perubahan.';
 }
 
 // Remidi menang kalau sudah diisi (nilai asli di bawah KKM).
@@ -619,7 +755,7 @@ function renderTabelSumatif() {
   const q = norm(document.getElementById('search-santri').value);
   const list = SANTRI_LIST.filter(s => !q || norm(s.nama).includes(q) || norm(s.nis).includes(q));
   if (!list.length) {
-    tbody.innerHTML = `<tr><td colspan="6" class="empty">${SANTRI_LIST.length ? 'Tidak ada santri yang cocok.' : 'Belum ada santri aktif di kelas ini.'}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="10" class="empty">${SANTRI_LIST.length ? 'Tidak ada santri yang cocok.' : 'Belum ada santri aktif di kelas ini.'}</td></tr>`;
     return;
   }
   tbody.innerHTML = list.map((s, i) => {
@@ -634,6 +770,10 @@ function renderTabelSumatif() {
       <td class="nama-cell"><div style="font-weight:700;color:#1a1a2e">${s.nama}</div><div style="font-size:11px;color:#aaa">NIS ${s.nis}</div></td>
       <td><input type="number" min="0" max="100" value="${nilai}" oninput="onEditSumatif('${s.nis}','nilai',this.value)"></td>
       <td><input type="number" min="0" max="100" value="${remidi}" ${perluRemidi ? '' : 'disabled'} oninput="onEditSumatif('${s.nis}','remidi',this.value)"></td>
+      <td class="komp-cell" id="komp-murojaah-${s.nis}">${selKompHtml(s.nis, 'murojaah')}</td>
+      <td class="komp-cell" id="komp-adab-${s.nis}">${selKompHtml(s.nis, 'adab')}</td>
+      <td class="komp-cell" id="komp-harian-${s.nis}">${selKompHtml(s.nis, 'harian')}</td>
+      <td class="total-cell" id="total-${s.nis}">${selTotalHtml(s.nis)}</td>
       <td class="hasil-cell"><div class="hasil-badge-row ${st === 'lulus' ? 'lulus' : st === 'gagal' ? 'gagal' : ''}" id="badge-${s.nis}">${st === 'lulus' ? '✓ Lulus' : st === 'gagal' ? '✗ Belum Lulus' : '—'}</div></td>
       <td><input type="text" value="${String(catatan).replace(/"/g, '&quot;')}" placeholder="opsional" oninput="onEditSumatif('${s.nis}','catatan',this.value)"></td>
     </tr>`;
@@ -643,8 +783,7 @@ function renderTabelSumatif() {
 function onEditSumatif(nis, field, value) {
   if (!EDIT[nis]) EDIT[nis] = {};
   EDIT[nis][field] = value;
-  const jumlah = Object.keys(EDIT).length;
-  document.getElementById('save-note').textContent = jumlah ? `${jumlah} santri belum disimpan.` : 'Belum ada perubahan.';
+  perbaruiCatatanSimpan();
   // Nilai berubah -> status & ketersediaan kolom Remidi ikut menyesuaikan live.
   if (field === 'nilai' || field === 'remidi') {
     const tr = document.querySelector(`tr[data-nis="${nis}"]`);
@@ -660,12 +799,14 @@ function onEditSumatif(nis, field, value) {
       badge.textContent = st === 'lulus' ? '✓ Lulus' : st === 'gagal' ? '✗ Belum Lulus' : '—';
     }
     renderStatsSumatif();
+    const tot = document.getElementById('total-' + nis);
+    if (tot) tot.innerHTML = selTotalHtml(nis);
   }
 }
 
 // Simpan SATU checkpoint untuk BANYAK santri sekaligus (1 panggilan API).
 async function simpanBatchSumatif() {
-  const nisBerubah = Object.keys(EDIT);
+  const nisBerubah = nisUntukSimpan();
   if (!nisBerubah.length) { alert('Belum ada perubahan untuk disimpan.'); return; }
   if (!SUMATIF_TAHFIZH_API_URL) { alert('SUMATIF_TAHFIZH_API_URL belum diisi.'); return; }
 
@@ -675,7 +816,9 @@ async function simpanBatchSumatif() {
   try {
     const siswa = nisBerubah.map(nis => {
       const s = SANTRI_LIST.find(x => x.nis === nis) || {};
-      return { nis, nama: s.nama || '', nilai: ambilField(nis, 'nilai'), remidi: ambilField(nis, 'remidi'), catatan: ambilField(nis, 'catatan') };
+      const km = k => { const v = ambilKomp(nis, k); return v === null ? '' : v; };
+      return { nis, nama: s.nama || '', nilai: ambilField(nis, 'nilai'), remidi: ambilField(nis, 'remidi'), catatan: ambilField(nis, 'catatan'),
+               murojaah: km('murojaah'), adab: km('adab'), harian: km('harian') };
     });
     const res = await fetch(SUMATIF_TAHFIZH_API_URL, {
       method: 'POST',
@@ -694,6 +837,9 @@ async function simpanBatchSumatif() {
       dst[kunci.nilai] = s.nilai === '' ? null : Number(s.nilai);
       dst[kunci.remidi] = s.remidi === '' ? null : Number(s.remidi);
       dst[kunci.catatan] = s.catatan;
+      dst[kunciKomp('murojaah')] = s.murojaah === '' ? null : Number(s.murojaah);
+      dst[kunciKomp('adab')] = s.adab === '' ? null : Number(s.adab);
+      dst[kunciKomp('harian')] = s.harian === '' ? null : Number(s.harian);
     });
     EDIT = {};
     document.getElementById('save-note').textContent = `Tersimpan pukul ${new Date().toLocaleTimeString('id-ID')}.`;

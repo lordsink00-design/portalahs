@@ -686,6 +686,13 @@ function hitungMapel(m, row, nis, jenis, kelas) {
     hasil.uas = { v: pilih(d.uas, d.ru), asli: d.uas, remidi: d.ru, pakaiRemidi: d.ru > 0 };
     if (hasil.mid.v > 0) hasil.komp.push({ lbl: 'Nilai MID', v: hasil.mid.v });
     if (pakaiUAS && hasil.uas.v > 0) hasil.komp.push({ lbl: 'Nilai UAS', v: hasil.uas.v });
+    // Komponen tambahan (rata-rata SATU semester, hanya input semester ini):
+    // Rapor akhir memakai kolom checkpoint UAS (cadangan: kolom Mid), rapor Mid memakai kolom Mid.
+    const kom = (u, m) => (pakaiUAS && hasil.uas.v > 0) ? (u > 0 ? u : m) : m;
+    const mur = kom(d.murU, d.murM), adb = kom(d.adbU, d.adbM), hrn = kom(d.hrU, d.hrM);
+    if (mur > 0) hasil.komp.push({ lbl: 'Rata-rata Murojaah', v: mur });
+    if (adb > 0) hasil.komp.push({ lbl: 'Rata-rata Adab Setoran', v: adb });
+    if (hrn > 0) hasil.komp.push({ lbl: 'Rata-rata Harian', v: hrn });
     if (!hasil.komp.length) return hasil;
     if (jenis === 'tengah' && !(hasil.mid.v > 0)) return hasil;
     hasil.hitung = rata(hasil.komp.map(x => x.v));
@@ -993,6 +1000,8 @@ async function muatNilaiExtra(daftarNis, kelas, semester) {
           const d = (data[nis] || {})[semester] || {};
           NILAI_EXTRA.tahfizh[String(nis).trim()] = {
             mid: angkaAman(d.nilaiMid), rm: angkaAman(d.remidiMid), uas: angkaAman(d.nilaiUas), ru: angkaAman(d.remidiUas),
+            murM: angkaAman(d.murojaahMid), adbM: angkaAman(d.adabMid), hrM: angkaAman(d.harianMid),
+            murU: angkaAman(d.murojaahUas), adbU: angkaAman(d.adabUas), hrU: angkaAman(d.harianUas),
           };
         });
       }
