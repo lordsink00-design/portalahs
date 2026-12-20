@@ -669,7 +669,7 @@ function renderTugas(data, kelas) {
 // dan halaman Tahfizh siswa, jadi angkanya selalu seragam. (Dulu sheet dibaca
 // langsung dengan nama sheet yang keliru, sehingga progres tidak pernah tampil.)
 // Tahap: kelas 3-6 → Setoran/Tasmi'; kelas 1-2 → Fathurrahman → Tahsin → Setoran.
-const TAHFIZH_API_URL = 'https://script.google.com/macros/s/AKfycbzrLohi6jfOYKN0JJa7Ustydx9VBcC-0_k6ifK1mG1A6DTdek8ppweeFZ5Ml8_ULGmK/exec';
+const TAHFIZH_API_URL = 'https://script.google.com/macros/s/AKfycbymf7QWlqefrXIOGtIBeRLYpogzFTtLdDKzxhAbOKPfmUN6WfW0c2kbOBYdT-oFmGY/exec';
 async function loadTahfizhCard(nis, kelas) {
   const el = document.getElementById('tahfizh-list');
   const lbl = document.getElementById('sc-surah-lbl'), val = document.getElementById('sc-surah');
