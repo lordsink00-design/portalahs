@@ -347,6 +347,8 @@
         </div>
         <div class="form-group"><label>Tanggal Tes</label><input type="date" id="fr-tanggal"></div>
         <div class="form-group"><label>Nilai (0-100)</label><input type="number" id="fr-nilai" min="0" max="100" oninput="onFrNilaiChange()"></div>
+        <div class="form-group"><label>Nilai Adab Setoran (0-100, opsional)</label><input type="number" id="fr-adab" min="0" max="100" step="any" placeholder="Adab saat setoran"></div>
+        <div class="form-group"><label>Nilai Harian (0-100, opsional)</label><input type="number" id="fr-harian" min="0" max="100" step="any" placeholder="Keaktifan hari ini"></div>
         <div class="form-group"><label>Hasil</label><div class="hasil-badge" id="fr-hasil-badge">—</div></div>
         <div class="form-group"><label>Predikat</label><div class="predikat-badge" id="fr-predikat-badge">—</div></div>
         <div class="form-group full"><label>Catatan (opsional)</label><textarea id="fr-catatan" placeholder="Misal: masih terbata-bata di mad thabi'i"></textarea></div>
@@ -395,7 +397,9 @@
           <div class="form-group"><label>Kelancaran Bacaan (0-100)</label><input type="number" id="th-kelancaran" min="0" max="100" oninput="updateTahsinPreview()"></div>
           <div class="form-group"><label>Tajwid (0-100)</label><input type="number" id="th-tajwid" min="0" max="100" oninput="updateTahsinPreview()"></div>
           <div class="form-group"><label>Makhrojul Huruf (0-100)</label><input type="number" id="th-makhroj" min="0" max="100" oninput="updateTahsinPreview()"></div>
-          <div class="form-group"><label>Nilai Akhir (rata-rata)</label><div class="hasil-badge" id="th-nilai-badge">—</div></div>
+          <div class="form-group"><label>Nilai Adab Setoran (0-100, opsional)</label><input type="number" id="th-adab" min="0" max="100" step="any" placeholder="Adab saat setoran"></div>
+        <div class="form-group"><label>Nilai Harian (0-100, opsional)</label><input type="number" id="th-harian" min="0" max="100" step="any" placeholder="Keaktifan hari ini"></div>
+        <div class="form-group"><label>Nilai Akhir (rata-rata)</label><div class="hasil-badge" id="th-nilai-badge">—</div></div>
           <div class="form-group"><label>Hasil</label><div class="hasil-badge" id="th-hasil-badge">—</div></div>
           <div class="form-group"><label>Predikat</label><div class="predikat-badge" id="th-predikat-badge">—</div></div>
           <div class="form-group full"><label>Catatan (opsional)</label><textarea id="th-catatan" placeholder="Misal: perbaiki panjang mad di ayat 5"></textarea></div>
@@ -437,6 +441,8 @@
         </div>
         <div class="form-group"><label>Tanggal</label><input type="date" id="t-tanggal"></div>
         <div class="form-group"><label>Nilai (0-100)</label><input type="number" id="t-nilai" min="0" max="100" oninput="onTasmiNilaiChange()"></div>
+        <div class="form-group"><label>Nilai Adab Setoran (0-100, opsional)</label><input type="number" id="t-adab" min="0" max="100" step="any" placeholder="Adab saat setoran"></div>
+        <div class="form-group"><label>Nilai Harian (0-100, opsional)</label><input type="number" id="t-harian" min="0" max="100" step="any" placeholder="Keaktifan hari ini"></div>
         <div class="form-group"><label>Hasil</label><div class="hasil-badge" id="t-hasil-badge">—</div></div>
         <div class="form-group"><label>Predikat</label><div class="predikat-badge" id="t-predikat-badge">—</div></div>
         <div class="form-group full"><label>Catatan (opsional)</label><textarea id="t-catatan" placeholder="Misal: perbanyak murajaah di ayat 10-15"></textarea></div>
@@ -516,7 +522,7 @@
 const SS_ID = '1IBSU9uISBaLwEydw-uzviHFCgFwLeywy6EzKqz3GQto';
 const GID = { SISWA: '0', JADWAL: '1914920371' };
 
-const TAHFIZH_API_URL = 'https://script.google.com/macros/s/AKfycbzFdguUgU4IlkXGpZ303GG2e1okfZ0zxjF2DC2Z3V4rNeaUS3xn_WYPo7DFqG1bToUL/exec';
+const TAHFIZH_API_URL = 'https://script.google.com/macros/s/AKfycbzrLohi6jfOYKN0JJa7Ustydx9VBcC-0_k6ifK1mG1A6DTdek8ppweeFZ5Ml8_ULGmK/exec';
 
 const HARI  = ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
 const BULAN = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
@@ -1183,6 +1189,15 @@ function renderFrProgress(halaman) {
   document.getElementById('fr-progress-pct').textContent = pct + '%';
 }
 
+// Nilai Adab Setoran & Nilai Harian — komponen terpisah, tidak masuk nilai/status lulus
+function chipEkstra(h) {
+  const ada = v => v !== '' && v !== null && v !== undefined;
+  const a = ada(h.nilai_adab), d = ada(h.nilai_harian);
+  if (!a && !d) return '';
+  const chip = (t, v, w) => `<span style="display:inline-block;background:${w};border-radius:8px;padding:1px 8px;font-size:11px;font-weight:600;margin:2px 4px 2px 0">${t} ${v}</span>`;
+  return `<div>${a ? chip('🤲 Adab', h.nilai_adab, '#eef6ff') : ''}${d ? chip('📅 Harian', h.nilai_harian, '#f3f0ff') : ''}</div>`;
+}
+
 function renderFrHistory() {
   const el = document.getElementById('fr-history-list');
   const list = [...(TAHFIZH_DATA.fathurrahman_history || [])].slice(0, 12);
@@ -1193,6 +1208,7 @@ function renderFrHistory() {
       <div class="h-nilai" style="color:${warna}">${h.nilai || '—'}</div>
       <div style="flex:1">
         <div style="font-size:13px;font-weight:600;color:#1a1a2e">Halaman ${h.halaman} <span style="font-weight:400;color:#999;font-size:11.5px">· ${h.status === 'lulus' ? 'Lulus' : 'Belum Lulus'}${h.predikat ? ' · ' + h.predikat : ''}</span></div>
+        ${chipEkstra(h)}
         <div style="font-size:11.5px;color:#999">${h.tanggal || ''}${h.catatan ? ' — ' + h.catatan : ''}</div>
       </div>
       ${aksiLogHtml('fathurrahman', h)}
@@ -1212,6 +1228,7 @@ async function simpanFathurrahman() {
     tanggal: document.getElementById('fr-tanggal').value,
     nilai: nilai,
     catatan: document.getElementById('fr-catatan').value,
+    nilai_adab: document.getElementById('fr-adab').value, nilai_harian: document.getElementById('fr-harian').value,
   };
 
   const btn = document.getElementById('btn-simpan-fr');
@@ -1223,10 +1240,11 @@ async function simpanFathurrahman() {
 
     TAHFIZH_DATA.summary.halaman_fathurrahman = data.halaman_baru;
     TAHFIZH_DATA.fathurrahman_history = TAHFIZH_DATA.fathurrahman_history || [];
-    TAHFIZH_DATA.fathurrahman_history.unshift({ halaman: halamanDiuji, tanggal: payload.tanggal, nilai, predikat: data.predikat, status: data.status, catatan: payload.catatan });
+    TAHFIZH_DATA.fathurrahman_history.unshift({ halaman: halamanDiuji, tanggal: payload.tanggal, nilai, predikat: data.predikat, status: data.status, catatan: payload.catatan, nilai_adab: payload.nilai_adab, nilai_harian: payload.nilai_harian });
     TAHFIZH_DATA.fathurrahman_selesai = !!data.fathurrahman_selesai;
 
     document.getElementById('fr-nilai').value = '';
+    document.getElementById('fr-adab').value = ''; document.getElementById('fr-harian').value = '';
     document.getElementById('fr-catatan').value = '';
     updateHasilBadge('fr-hasil-badge', '');
     updatePredikatBadge('fr-predikat-badge', '');
@@ -1329,6 +1347,7 @@ async function simpanTahsin() {
     sesi: document.getElementById('th-blok').value,
     kelancaran: k, tajwid: t, makhrojul_huruf: m,
     catatan: document.getElementById('th-catatan').value,
+    nilai_adab: document.getElementById('th-adab').value, nilai_harian: document.getElementById('th-harian').value,
     guru: sesiNama,
   };
   const btn = document.getElementById('btn-simpan-tahsin');
@@ -1350,12 +1369,14 @@ async function simpanTahsin() {
       kelancaran: k, tajwid: t, makhrojul_huruf: m,
       nilai: Math.round(((Number(k) + Number(t) + Number(m)) / 3) * 10) / 10,
       predikat: data.predikat, status_tahsin: data.status === 'lulus' ? 'lulus' : 'ulang', catatan: payload.catatan,
+      nilai_adab: payload.nilai_adab, nilai_harian: payload.nilai_harian,
     });
 
     document.getElementById('th-kelancaran').value = '';
     document.getElementById('th-tajwid').value = '';
     document.getElementById('th-makhroj').value = '';
     document.getElementById('th-catatan').value = '';
+    document.getElementById('th-adab').value = ''; document.getElementById('th-harian').value = '';
     updateTahsinPreview();
     renderTahsinSurahTable();
     renderTahsinHistory();
@@ -1403,6 +1424,7 @@ function renderTahsinHistory() {
       <div style="flex:1">
         <div style="font-size:13px;font-weight:600;color:#1a1a2e">${h.nama_surah || 'Surah #' + h.no_surah} <span style="font-weight:400;color:#999;font-size:11.5px">· ${h.sesi || '-'}${h.predikat ? ' · ' + h.predikat : ''}</span></div>
         <div style="font-size:11.5px;color:#999">Kelancaran ${h.kelancaran} · Tajwid ${h.tajwid} · Makhroj ${h.makhrojul_huruf}</div>
+        ${chipEkstra(h)}
         <div style="font-size:11.5px;color:#999">${h.tanggal || ''}${h.catatan ? ' — ' + h.catatan : ''}</div>
       </div>
       ${aksiLogHtml('tahsin', h)}
@@ -1745,6 +1767,7 @@ async function simpanTasmi() {
     sesi: blokTerpilih,
     nilai: nilai, status: status,
     catatan: document.getElementById('t-catatan').value,
+    nilai_adab: document.getElementById('t-adab').value, nilai_harian: document.getElementById('t-harian').value,
     guru: sesiNama,
   };
 
@@ -1763,9 +1786,10 @@ async function simpanTasmi() {
       status_hafalan: data.status_hafalan, status_tasmi: data.status === 'lulus' ? 'lulus' : 'ulang',
       nilai_tasmi_terakhir: data.nilai_rata,
     });
-    TAHFIZH_DATA.history.unshift({ no_surah: noSurah, tanggal: payload.tanggal, sesi: payload.sesi, nilai, status, catatan: payload.catatan });
+    TAHFIZH_DATA.history.unshift({ no_surah: noSurah, tanggal: payload.tanggal, sesi: payload.sesi, nilai, status, catatan: payload.catatan, nilai_adab: payload.nilai_adab, nilai_harian: payload.nilai_harian });
 
     document.getElementById('t-nilai').value = ''; document.getElementById('t-catatan').value = '';
+    document.getElementById('t-adab').value = ''; document.getElementById('t-harian').value = '';
     updateHasilBadge('t-hasil-badge', '');
     recomputeGating();
     renderStats(); renderSurahTable(); renderHistory();
@@ -1807,6 +1831,7 @@ function renderHistory() {
       <div class="h-nilai" style="color:${warna}">${h.nilai || '—'}</div>
       <div style="flex:1">
         <div style="font-size:13px;font-weight:600;color:#1a1a2e">${nama} <span style="font-weight:400;color:#999;font-size:11.5px">· ${h.sesi || '-'}${h.predikat ? ' · ' + h.predikat : ''}</span></div>
+        ${chipEkstra(h)}
         <div style="font-size:11.5px;color:#999">${h.tanggal || ''} · ${h.status === 'lulus' ? 'Lulus' : 'Tidak Lulus'}${h.catatan ? ' — ' + h.catatan : ''}</div>
       </div>
       ${aksiLogHtml('setoran', h)}
@@ -1856,19 +1881,28 @@ function bukaEditLog(id) {
   if (jenis === 'setoran') {
     html += fieldHtml('Tanggal', 'ml-tanggal', tglInput(h.tanggal), 'date');
     html += fieldHtml('Nilai (0-100)', 'ml-nilai', h.nilai, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"');
-    html += fieldHtml('Blok Warna/Ayat', 'ml-sesi', h.sesi) + cat;
+    html += fieldHtml('Blok Warna/Ayat', 'ml-sesi', h.sesi);
+    html += fieldHtml('Nilai Adab Setoran (opsional)', 'ml-adab', h.nilai_adab, 'number', 'min="0" max="100" step="any"');
+    html += fieldHtml('Nilai Harian (opsional)', 'ml-harian', h.nilai_harian, 'number', 'min="0" max="100" step="any"'); 
+    html += cat;
   } else if (jenis === 'tahsin') {
     html += fieldHtml('Tanggal', 'ml-tanggal', tglInput(h.tanggal), 'date');
     html += fieldHtml('Kelancaran Bacaan', 'ml-kel', h.kelancaran, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"');
     html += fieldHtml('Tajwid', 'ml-taj', h.tajwid, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"');
     html += fieldHtml('Makhrojul Huruf', 'ml-mak', h.makhrojul_huruf, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"');
-    html += fieldHtml('Blok Warna/Ayat', 'ml-sesi', h.sesi) + cat;
+    html += fieldHtml('Blok Warna/Ayat', 'ml-sesi', h.sesi);
+    html += fieldHtml('Nilai Adab Setoran (opsional)', 'ml-adab', h.nilai_adab, 'number', 'min="0" max="100" step="any"');
+    html += fieldHtml('Nilai Harian (opsional)', 'ml-harian', h.nilai_harian, 'number', 'min="0" max="100" step="any"'); 
+    html += cat;
   } else if (jenis === 'fathurrahman') {
     let opt = '';
     for (let i = FR_HAL_MIN; i <= FR_HAL_MAX; i++) opt += `<option value="${i}" ${i === Number(h.halaman) ? 'selected' : ''}>Halaman ${i}</option>`;
     html += `<label for="ml-halaman">Halaman</label><select id="ml-halaman">${opt}</select>`;
     html += fieldHtml('Tanggal', 'ml-tanggal', tglInput(h.tanggal), 'date');
-    html += fieldHtml('Nilai (0-100)', 'ml-nilai', h.nilai, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"') + cat;
+    html += fieldHtml('Nilai (0-100)', 'ml-nilai', h.nilai, 'number', 'min="0" max="100" step="any" oninput="previewEditLog()"');
+    html += fieldHtml('Nilai Adab Setoran (opsional)', 'ml-adab', h.nilai_adab, 'number', 'min="0" max="100" step="any"');
+    html += fieldHtml('Nilai Harian (opsional)', 'ml-harian', h.nilai_harian, 'number', 'min="0" max="100" step="any"'); 
+    html += cat;
   } else if (jenis === 'tasmi_summary') {
     html += fieldHtml('Tanggal', 'ml-tanggal', tglInput(h.tanggal), 'date') + cat;
     html += `<div class="prev" style="color:#b7791f">Jumlah Lahn &amp; nilai tidak bisa diedit di sini. Jika salah hitung, hapus catatan ini lalu input Tasmi' ulang.</div>`;
@@ -1927,6 +1961,7 @@ async function simpanEditLog() {
   if (jenis === 'tahsin') { p.kelancaran = g('ml-kel'); p.tajwid = g('ml-taj'); p.makhrojul_huruf = g('ml-mak'); p.sesi = g('ml-sesi');
     if (p.kelancaran === '' || p.tajwid === '' || p.makhrojul_huruf === '') { alert('Ketiga kriteria wajib diisi.'); return; } }
   if (jenis === 'fathurrahman') { p.halaman = g('ml-halaman'); p.nilai = g('ml-nilai'); if (p.nilai === '') { alert('Nilai wajib diisi.'); return; } }
+  if (jenis !== 'tasmi_summary') { p.nilai_adab = g('ml-adab'); p.nilai_harian = g('ml-harian'); }
   const btn = document.getElementById('ml-simpan');
   btn.disabled = true; btn.textContent = 'Menyimpan…';
   const ok = await kirimLog(p, 'Perubahan tersimpan. Ringkasan nilai sudah dihitung ulang.');
